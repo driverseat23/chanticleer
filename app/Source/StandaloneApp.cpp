@@ -88,6 +88,11 @@ public:
             juce::LookAndFeel::getDefaultLookAndFeel().findColour (juce::ResizableWindow::backgroundColourId),
             std::move (holder));
 
+        // A normal Windows title bar with minimise, maximise and close buttons.
+        mainWindow->setUsingNativeTitleBar (true);
+        mainWindow->setTitleBarButtonsRequired (juce::DocumentWindow::allButtons, false);
+        mainWindow->setResizable (true, false);
+
         mainWindow->setVisible (true);
     }
 
