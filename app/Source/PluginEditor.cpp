@@ -391,6 +391,40 @@ ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
     nudge (swingDown, "-", [this] { processor.setSwing (processor.getSwing() - 0.01); });
     nudge (swingUp, "+", [this] { processor.setSwing (processor.getSwing() + 0.01); });
 
+    // Tap the number to type a value; Enter or tapping elsewhere confirms it.
+    auto typeable = [this] (juce::Label& l, std::function<void (double)> apply)
+    {
+        l.setEditable (true, true, false);
+        l.setJustificationType (juce::Justification::centred);
+        l.setFont (juce::FontOptions (20.0f, juce::Font::bold));
+        l.setColour (juce::Label::textColourId, text);
+        l.setColour (juce::Label::outlineColourId, line);
+        l.setColour (juce::Label::textWhenEditingColourId, text);
+        l.setColour (juce::Label::backgroundWhenEditingColourId, background);
+        l.setColour (juce::Label::outlineWhenEditingColourId, juce::Colour (0xffe9c46a));
+        l.onEditorShow = [&l]
+        {
+            if (auto* ed = l.getCurrentTextEditor())
+            {
+                ed->setInputRestrictions (6, "0123456789.");
+                ed->setJustification (juce::Justification::centred);
+                ed->setText (l.getText().upToFirstOccurrenceOf ("%", false, false), false);
+                ed->selectAll();
+            }
+        };
+        l.onTextChange = [this, &l, apply]
+        {
+            const auto typed = l.getText().retainCharacters ("0123456789.");
+            if (typed.containsAnyOf ("0123456789"))
+                apply (typed.getDoubleValue());
+            updateTransport();
+        };
+        l.onEditorHide = [this] { updateTransport(); grabKeyboardFocus(); };
+        addAndMakeVisible (l);
+    };
+    typeable (tempoValue, [this] (double v) { processor.setTempo (v); });
+    typeable (swingValue, [this] (double v) { processor.setSwing (v / 100.0); });
+
     styleButton (clearButton);
     clearButton.setButtonText ("Clear");
     clearButton.onClick = [this] { processor.getPattern().clear(); stepGrid->repaint(); };
@@ -449,8 +483,10 @@ void ChanticleerEditor::updateTransport()
     const bool on = processor.isPlaying();
     playButton.setButtonText (on ? "Stop" : "Play");
     playButton.setToggleState (on, juce::dontSendNotification);
-    repaint (tempoBox);
-    repaint (swingBox);
+    if (! tempoValue.isBeingEdited())
+        tempoValue.setText (juce::String (processor.getTempo(), 1), juce::dontSendNotification);
+    if (! swingValue.isBeingEdited())
+        swingValue.setText (juce::String (juce::roundToInt (processor.getSwing() * 100.0)) + "%", juce::dontSendNotification);
 }
 
 void ChanticleerEditor::toggleFullScreen()
@@ -473,12 +509,6 @@ bool ChanticleerEditor::keyPressed (const juce::KeyPress& key)
     if (key == juce::KeyPress::escapeKey && juce::Desktop::getInstance().getKioskModeComponent() == getTopLevelComponent())
     {
         toggleFullScreen();
-        return true;
-    }
-
-    if (key == juce::KeyPress::spaceKey)
-    {
-        playButton.triggerClick();
         return true;
     }
 
@@ -536,17 +566,14 @@ void ChanticleerEditor::paint (juce::Graphics& g)
     g.drawText (kit != nullptr ? "A3 " + juce::String (kit->name) : "The factory kit could not be loaded",
                 bar.removeFromLeft (320), juce::Justification::centredLeft);
 
-    // Tempo and swing readouts between their - and + buttons.
-    auto readout = [&g] (juce::Rectangle<int> box, const juce::String& value, const juce::String& unit)
+    // Units under the typeable tempo and swing numbers.
+    auto unitLabel = [&g] (juce::Rectangle<int> box, const juce::String& unit)
     {
-        g.setColour (text);
-        g.setFont (juce::FontOptions (20.0f, juce::Font::bold));
-        g.drawText (value, box.withTrimmedBottom (box.getHeight() / 3), juce::Justification::centredBottom);
         g.setColour (mutedText);
         g.setFont (juce::FontOptions (11.0f));
         g.drawText (unit, box.withTrimmedTop (box.getHeight() * 2 / 3), juce::Justification::centredTop);
     };
-    readout (tempoBox, juce::String (processor.getTempo(), 1), "BPM");
+    unitLabel (tempoBox, "BPM");
 
     // The pattern panel on the right.
     if (! patternPanel.isEmpty())
@@ -557,7 +584,7 @@ void ChanticleerEditor::paint (juce::Graphics& g)
         g.setFont (juce::FontOptions (13.0f));
         g.drawText ("Tap a step: on, accent, off. Drag up or down: loudness. Space: play",
                     patternPanel.reduced (16, 0).withHeight (48).withTrimmedRight (330), juce::Justification::centredLeft);
-        readout (swingBox, juce::String (juce::roundToInt (processor.getSwing() * 100.0)) + "%", "swing");
+        unitLabel (swingBox, "swing");
     }
 }
 void ChanticleerEditor::resized()
@@ -578,6 +605,7 @@ void ChanticleerEditor::resized()
     tempoDown.setBounds (bar.removeFromLeft (48));
     tempoBox = bar.removeFromLeft (84).withY (0).withHeight (72);
     tempoUp.setBounds (bar.removeFromLeft (48));
+    tempoValue.setBounds (tempoBox.withTrimmedBottom (tempoBox.getHeight() / 3).withTrimmedTop (10).reduced (4, 0));
 
     area = area.reduced (24);
 
@@ -594,6 +622,7 @@ void ChanticleerEditor::resized()
     swingUp.setBounds (header.removeFromRight (40));
     swingBox = header.removeFromRight (64).withY (patternPanel.getY()).withHeight (48);
     swingDown.setBounds (header.removeFromRight (40));
+    swingValue.setBounds (swingBox.withTrimmedBottom (swingBox.getHeight() / 3).withTrimmedTop (4).reduced (2, 0));
     stepGrid->setBounds (area.reduced (16, 0).withTrimmedTop (56).withTrimmedBottom (12));
 
     const int cell = (gridSide - 3 * gap) / 4;

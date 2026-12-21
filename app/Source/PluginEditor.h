@@ -35,6 +35,7 @@ private:
     juce::TextButton clickButton, fullScreenButton, playButton, tempoDown, tempoUp, swingDown, swingUp, clearButton;
     std::array<std::unique_ptr<TapPad>, 16> pads;
     std::array<bool, 16> keyHeld {};
+    juce::Label tempoValue, swingValue;
     std::unique_ptr<StepGrid> stepGrid;
     juce::Rectangle<int> tempoBox, swingBox, patternPanel;
 
