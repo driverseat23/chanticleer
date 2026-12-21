@@ -1,0 +1,83 @@
+# Continuous build (Phase 0 step 8).
+# On every push and pull request, GitHub builds the standalone .exe and the VST3 on a
+# clean Windows machine, runs the tests and pluginval, and offers both files for download.
+
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # pluginval checks that the VST3 behaves well in a host. It is only used here, in the
+  # build check: it is never part of Chanticleer itself.
+  PLUGINVAL_VERSION: v1.0.4
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-2025
+    timeout-minutes: 60
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Set up the build (downloads JUCE 8)
+        run: cmake --preset vs2026
+
+      - name: Build the .exe and .vst3
+        run: cmake --build --preset release --parallel
+
+      - name: Run the tests (including the click timing test)
+        run: ctest --preset release
+
+      - name: Check the .exe needs only Windows system files
+        shell: pwsh
+        run: |
+          $exe = "build/app/Chanticleer_artefacts/Release/Standalone/Chanticleer.exe"
+          $dumpbin = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -find "VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          $dlls = & $dumpbin /dependents $exe | Select-String '^\s+(\S+\.dll)$' | ForEach-Object { $_.Matches[0].Groups[1].Value }
+          $dlls
+          # api-ms-win-* names are Windows API sets, built into Windows itself.
+          $notSystem = $dlls | Where-Object { $_ -notlike "api-ms-win-*" -and -not (Test-Path (Join-Path $env:WINDIR "System32\$_")) }
+          if ($notSystem) { Write-Error "Not a Windows system DLL: $($notSystem -join ', ')"; exit 1 }
+
+      - name: Validate the VST3 with pluginval
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://github.com/Tracktion/pluginval/releases/download/$env:PLUGINVAL_VERSION/pluginval_Windows.zip" -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath pluginval
+          $p = Start-Process -FilePath pluginval/pluginval.exe -Wait -PassThru -NoNewWindow -ArgumentList @(
+            "--strictness-level", "5",
+            "--skip-gui-tests",
+            "--validate-in-process",
+            "--output-dir", "pluginval-logs",
+            "--validate", "build/app/Chanticleer_artefacts/Release/VST3/Chanticleer.vst3")
+          exit $p.ExitCode
+
+      - name: Offer the .exe for download
+        uses: actions/upload-artifact@v7
+        with:
+          name: Chanticleer-exe
+          path: build/app/Chanticleer_artefacts/Release/Standalone/Chanticleer.exe
+          if-no-files-found: error
+
+      - name: Offer the .vst3 for download
+        uses: actions/upload-artifact@v7
+        with:
+          name: Chanticleer-vst3
+          path: build/app/Chanticleer_artefacts/Release/VST3/
+          if-no-files-found: error
+
+      - name: Keep the pluginval report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pluginval-report
+          path: pluginval-logs/
+          if-no-files-found: ignore

@@ -4,4 +4,4 @@
 add_executable(chanticleer_core_tests click_generator_test.cpp)
 target_link_libraries(chanticleer_core_tests PRIVATE chanticleer_core)
 
-add_test(NAME core_click_generator COMMAND chanticleer_core_tests)
+add_test(NAME click_timing COMMAND chanticleer_core_tests)
