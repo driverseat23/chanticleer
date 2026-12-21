@@ -1,0 +1,53 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "b1-dusty-break/hat-open",
+  "name": "Open hat",
+  "pad": "hat-open",
+  "model": "modal_hat",
+  "seed": 2104,
+  "params": {
+    "partials": 24,
+    "lo_hz": 3000.0,
+    "hi_hz": 14000.0,
+    "closed_ms": 45.0,
+    "open_ms": 330.0,
+    "noise_mix": 0.5,
+    "velocity": 0.8,
+    "open": true
+  },
+  "chain": [
+    {
+      "stage": "room",
+      "length_s": 0.35,
+      "decay_ms": 80.0,
+      "mix": 0.22
+    },
+    {
+      "stage": "tape",
+      "drive": 1.5
+    },
+    {
+      "stage": "vinyl",
+      "wow_hz": 0.55,
+      "wow_pct": 0.12,
+      "flutter_hz": 6.0,
+      "flutter_pct": 0.03,
+      "crackle_per_s": 8.0,
+      "pops_per_s": 0.5,
+      "hiss_db": -46.0,
+      "wear_lp_hz": 9000.0,
+      "crackle_scale": 0.25
+    },
+    {
+      "stage": "sampler",
+      "rate_hz": 26040,
+      "bits": 12,
+      "out_lp_hz": 13000.0,
+      "slow_factor": 1.1
+    }
+  ],
+  "variations": {
+    "round_robins": 4
+  }
+}

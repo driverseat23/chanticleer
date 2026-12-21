@@ -1,0 +1,19 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "a3-analog-box/hat-open",
+  "name": "Open hat",
+  "pad": "hat-open",
+  "model": "analog_hat",
+  "seed": 5,
+  "params": {
+    "hp_hz": 6800.0,
+    "decay_ms": 280.0,
+    "metal_mix": 0.35,
+    "length_ms": 1600
+  },
+  "chain": [],
+  "variations": {
+    "round_robins": 4
+  }
+}

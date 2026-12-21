@@ -1,0 +1,61 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "b1-dusty-break/snare",
+  "name": "Snare (dulled)",
+  "pad": "snare",
+  "model": "modal_snare",
+  "seed": 2102,
+  "params": {
+    "f0": 188.0,
+    "decay_ms": 110.0,
+    "wires_level": 2.4,
+    "wires_decay_ms": 150.0,
+    "dull_lp_hz": 6000.0,
+    "mode_gain": [
+      1.0,
+      0.6,
+      0.45,
+      0.35,
+      0.25,
+      0.2,
+      0.15,
+      0.1
+    ],
+    "velocity": 1.0
+  },
+  "chain": [
+    {
+      "stage": "room",
+      "length_s": 0.35,
+      "decay_ms": 80.0,
+      "mix": 0.22
+    },
+    {
+      "stage": "tape",
+      "drive": 1.5
+    },
+    {
+      "stage": "vinyl",
+      "wow_hz": 0.55,
+      "wow_pct": 0.12,
+      "flutter_hz": 6.0,
+      "flutter_pct": 0.03,
+      "crackle_per_s": 8.0,
+      "pops_per_s": 0.5,
+      "hiss_db": -46.0,
+      "wear_lp_hz": 9000.0,
+      "crackle_scale": 0.25
+    },
+    {
+      "stage": "sampler",
+      "rate_hz": 26040,
+      "bits": 12,
+      "out_lp_hz": 13000.0,
+      "slow_factor": 1.1
+    }
+  ],
+  "variations": {
+    "round_robins": 4
+  }
+}

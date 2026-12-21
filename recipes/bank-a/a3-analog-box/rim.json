@@ -1,0 +1,40 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "a3-analog-box/rim",
+  "name": "Rim",
+  "pad": "rim",
+  "model": "pinged_resonator_rim",
+  "seed": 1300,
+  "params": {
+    "res_hz": [
+      480.0,
+      1700.0
+    ],
+    "res_decay_ms": [
+      25.0,
+      18.0
+    ],
+    "res_mix": [
+      1.0,
+      0.6
+    ],
+    "pulse_ms": 0.4,
+    "hp_hz": 250.0,
+    "drive": 5.0,
+    "bias": 0.25,
+    "gate_ms": 12.0,
+    "stick_noise": 0.15,
+    "lp_hz": 11000.0,
+    "length_ms": 200
+  },
+  "chain": [],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 1.0,
+      "decay_pct": 4.0,
+      "pulse_pct": 5.0
+    }
+  }
+}

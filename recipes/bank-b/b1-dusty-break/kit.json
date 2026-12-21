@@ -1,0 +1,48 @@
+{
+  "format": "chanticleer-kit",
+  "version": 1,
+  "id": "b1-dusty-break",
+  "bank": "B",
+  "name": "Dusty break",
+  "status": "approved 2026-12-21",
+  "groove_reference": {
+    "tempo_played": 93.5,
+    "tempo_final": 85.0,
+    "swing": 0.58,
+    "snare_lay_back_ms": 12.0,
+    "timing_jitter_ms": 4.0,
+    "velocity_jitter": 0.08
+  },
+  "render": {
+    "sample_rate": 48000,
+    "bit_depth": 24,
+    "channels": 1,
+    "peak_dbfs": -1.0
+  },
+  "pads": [
+    {
+      "pad": "kick",
+      "recipe": "kick.json",
+      "level_db": 0,
+      "choke_group": null
+    },
+    {
+      "pad": "snare",
+      "recipe": "snare.json",
+      "level_db": -1,
+      "choke_group": null
+    },
+    {
+      "pad": "hat-closed",
+      "recipe": "hat-closed.json",
+      "level_db": -8,
+      "choke_group": "hats"
+    },
+    {
+      "pad": "hat-open",
+      "recipe": "hat-open.json",
+      "level_db": -9,
+      "choke_group": "hats"
+    }
+  ]
+}

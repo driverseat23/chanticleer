@@ -1,0 +1,30 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "a3-analog-box/kick",
+  "name": "Kick (tight)",
+  "pad": "kick",
+  "model": "pinged_resonator_kick",
+  "seed": 1100,
+  "params": {
+    "base_hz": 48.0,
+    "pitch_depth": 1.4,
+    "decay_ms": 110.0,
+    "pulse_ms": 1.0,
+    "tick_mix": 0.15,
+    "drive": 1.8,
+    "bias": 0.15,
+    "lp_hz": 9000.0,
+    "length_ms": 700
+  },
+  "chain": [],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 1.0,
+      "decay_pct": 4.0,
+      "pulse_pct": 5.0
+    }
+  },
+  "note": "Approved v2 kick A: pulse-driven resonator whose pitch follows loudness; analog output stage built in."
+}

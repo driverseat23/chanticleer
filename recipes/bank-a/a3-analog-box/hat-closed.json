@@ -1,0 +1,19 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "a3-analog-box/hat-closed",
+  "name": "Closed hat",
+  "pad": "hat-closed",
+  "model": "analog_hat",
+  "seed": 4,
+  "params": {
+    "hp_hz": 7200.0,
+    "decay_ms": 38.0,
+    "metal_mix": 0.35,
+    "length_ms": 200
+  },
+  "chain": [],
+  "variations": {
+    "round_robins": 4
+  }
+}

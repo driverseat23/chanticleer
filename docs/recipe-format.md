@@ -1,0 +1,80 @@
+# Chanticleer recipe format, version 1
+
+A recipe is the complete description of one factory sound. Recipes are the
+source of truth: audio files are always rendered from them and never
+committed to Git.
+
+## Layout
+
+```
+recipes/
+  bank-a/
+    a3-analog-box/
+      kit.json          the kit: pads, levels, choke groups, render settings
+      kick.json         one recipe per pad
+      snare.json
+      ...
+  bank-b/
+    b1-dusty-break/
+      kit.json
+      ...
+```
+
+Folder names: `bank-<letter>/<kit id>/`. File names are lowercase with hyphens.
+
+## kit.json
+
+| Field | Meaning |
+| --- | --- |
+| `format`, `version` | Always `"chanticleer-kit"`, `1` |
+| `id`, `bank`, `name` | Kit id (folder name), bank letter, display name |
+| `status` | For example `"approved 2026-12-21"` |
+| `render` | `sample_rate` 48000, `bit_depth` 24, `channels` 1, `peak_dbfs` -1.0 |
+| `pads[]` | One entry per pad: `pad`, `recipe` (file name), `level_db` (playback level in the kit), `choke_group` (pads in the same group cut each other, or `null`) |
+| `groove_reference` | Optional: the groove the kit was approved with (tempo, swing, lay-back) |
+
+## Sound recipe (`<pad>.json`)
+
+| Field | Meaning |
+| --- | --- |
+| `format`, `version` | Always `"chanticleer-recipe"`, `1` |
+| `id` | `<kit id>/<pad>` |
+| `name`, `pad` | Display name and pad slot |
+| `model` | The synthesis model (list below) |
+| `seed` | Random seed. Round robin *k* (0-based) uses `seed + 1000 * k` |
+| `params` | The model's parameters (names and units in the field names: `_hz`, `_ms`, `_pct`, `_db`) |
+| `chain` | Processing stages applied after the model, in order (list below); empty when the model includes its own output stage |
+| `variations` | `round_robins` (how many variations to render) and optional `drift` (`tune_pct`, `decay_pct`, `pulse_pct`: per-hit random spread) |
+| `note` | Optional free text |
+
+## Models (v1)
+
+| Model | Used for | What it does |
+| --- | --- | --- |
+| `analog_snare`, `analog_hat`, `analog_kick`, `analog_rim` | A3 snare and hats | Oscillators, filtered noise and envelopes |
+| `pinged_resonator_kick` | A3 kick | A shaped trigger pulse rings a resonant filter whose pitch follows loudness; analog output stage built in |
+| `pinged_resonator_rim` | A3 rim | Two pulse-driven resonators, hard drive, short gate, stick noise; analog output stage built in |
+| `modal_kick`, `modal_snare` | B1 kick and snare | Circular-membrane vibration modes, beater or stick impact; snare adds wires that follow the drum's motion |
+| `modal_hat` | B1 hats | Inharmonic metal partials plus noise |
+
+## Chain stages (v1)
+
+| Stage | Parameters |
+| --- | --- |
+| `room` | `length_s`, `decay_ms`, `mix` (room generated in code) |
+| `tape` | `drive` |
+| `vinyl` | `wow_hz`, `wow_pct`, `flutter_hz`, `flutter_pct`, `crackle_per_s`, `pops_per_s`, `hiss_db`, `wear_lp_hz`, `crackle_scale` |
+| `sampler` | `rate_hz`, `bits`, `out_lp_hz`, `slow_factor` (above 1 slows down and lowers the pitch) |
+
+## Rendering and determinism
+
+`python prototypes/render_recipes.py` renders every kit to `out/` and prints a
+SHA-256 per file. The same recipe and seed must always give byte-identical
+files on the same renderer (test T2). The Python renderer is the reference;
+the C++ Kit Factory is checked against its measurements (test T3).
+
+## Changing the format
+
+Add fields rather than renaming them. A change that alters how an existing
+field is read needs a new `version` number, and the renderer must keep
+reading older versions.

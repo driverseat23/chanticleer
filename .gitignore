@@ -1,0 +1,27 @@
+# Rendered audio never goes into Git (CLAUDE.md rule 2)
+*.wav
+*.flac
+*.aif
+*.aiff
+*.mp3
+*.ogg
+out/
+out_*/
+
+# Build output
+build/
+cmake-build-*/
+*.vst3
+*.exe
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Editors and OS
+.vs/
+.vscode/
+*.user
+.DS_Store
+Thumbs.db

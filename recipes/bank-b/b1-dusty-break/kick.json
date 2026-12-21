@@ -1,0 +1,60 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "b1-dusty-break/kick",
+  "name": "Kick",
+  "pad": "kick",
+  "model": "modal_kick",
+  "seed": 2101,
+  "params": {
+    "f0": 56.0,
+    "decay_ms": 180.0,
+    "pitch_bend": 0.1,
+    "beater_ms": 3.0,
+    "mode_gain": [
+      1.0,
+      0.35,
+      0.18,
+      0.1,
+      0.06,
+      0.04,
+      0.03,
+      0.02
+    ],
+    "velocity": 1.0
+  },
+  "chain": [
+    {
+      "stage": "room",
+      "length_s": 0.35,
+      "decay_ms": 80.0,
+      "mix": 0.22
+    },
+    {
+      "stage": "tape",
+      "drive": 1.5
+    },
+    {
+      "stage": "vinyl",
+      "wow_hz": 0.55,
+      "wow_pct": 0.12,
+      "flutter_hz": 6.0,
+      "flutter_pct": 0.03,
+      "crackle_per_s": 8.0,
+      "pops_per_s": 0.5,
+      "hiss_db": -46.0,
+      "wear_lp_hz": 9000.0,
+      "crackle_scale": 0.25
+    },
+    {
+      "stage": "sampler",
+      "rate_hz": 26040,
+      "bits": 12,
+      "out_lp_hz": 13000.0,
+      "slow_factor": 1.1
+    }
+  ],
+  "variations": {
+    "round_robins": 4
+  }
+}
