@@ -25,6 +25,11 @@ public:
     // Adds the click into a mono buffer of numSamples samples.
     void process (float* output, int numSamples) noexcept;
 
+    // For a click driven by the step sequencer: start one click now, then render
+    // only the sounding click (no beats of its own).
+    void trigger (bool accented) noexcept { startClick (accented); }
+    void render (float* output, int numSamples) noexcept;
+
     double getSampleRate() const noexcept { return sampleRate; }
     double getSamplesPerBeat() const noexcept { return samplesPerBeat; }
 

@@ -117,6 +117,29 @@ int main()
                "a MIDI snare note plays at its exact position");
     }
 
+    // A step pattern plays its pads in time once Play is pressed.
+    {
+        ChanticleerProcessor processor;
+        processor.prepareToPlay (48000.0, 480);
+        juce::AudioBuffer<float> buffer (2, 480);
+
+        processor.getPattern().set (12, 4, { 1.0f, false }); // kick on the 5th sixteenth
+        processor.setTempo (120.0);                           // 6000 samples per step
+        processor.processBlock (buffer, midi);
+        check (isSilent (buffer) && processor.getPlayingStep() == -1, "stopped: the pattern is silent");
+
+        processor.setPlaying (true);
+        bool silentBefore = true;
+        for (int block = 0; block < 50; ++block) // 24000 samples, up to the kick
+        {
+            processor.processBlock (buffer, midi);
+            silentBefore = silentBefore && isSilent (buffer);
+        }
+        check (silentBefore, "nothing plays before the kick's step");
+        processor.processBlock (buffer, midi);
+        check (buffer.getMagnitude (0, 0, 480) > 0.3f && processor.getPlayingStep() == 4, "the kick plays on its step");
+    }
+
     if (failures == 0)
         std::printf ("All processor tests passed.\n");
 

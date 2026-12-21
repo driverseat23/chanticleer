@@ -3,6 +3,10 @@
 
 #include "chanticleer/PadLayout.h"
 
+#include <algorithm>
+#include <functional>
+#include <vector>
+
 using chanticleer::DrumFamily;
 
 namespace
@@ -155,6 +159,191 @@ private:
 };
 
 //==============================================================================
+// The step grid (S1, S2): one row per pad the kit has a sound for, 16 steps.
+// Tap a step: off, on, accent, off. Drag up or down on a lit step to set its
+// velocity. Tap a row's name to hear the pad.
+class ChanticleerEditor::StepGrid final : public juce::Component, private juce::Timer
+{
+public:
+    explicit StepGrid (ChanticleerProcessor& p) : processor (p)
+    {
+        if (const auto* kit = processor.getKit())
+            for (size_t s = 0; s < chanticleer::padSlots.size(); ++s)
+                if (kit->findPad (std::string (chanticleer::padSlots[s].id)) >= 0)
+                    rows.push_back (static_cast<int> (s));
+
+        // Bottom row of the pads first (kick, snare...) reads like a drum chart.
+        std::stable_sort (rows.begin(), rows.end(), [] (int a, int b) { return a / 4 > b / 4; });
+
+        setWantsKeyboardFocus (false);
+        setMouseClickGrabsKeyboardFocus (false);
+        startTimerHz (30);
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto& pattern = processor.getPattern();
+        const int playing = processor.getPlayingStep();
+
+        for (size_t r = 0; r < rows.size(); ++r)
+        {
+            const auto& slot = chanticleer::padSlots[static_cast<size_t> (rows[r])];
+            const auto colour = familyColour (slot.family);
+            const auto rowBox = rowBounds (static_cast<int> (r));
+
+            g.setColour (colour);
+            g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
+            g.drawFittedText (juce::String (std::string (slot.displayName)), rowBox.withWidth (labelWidth - 8),
+                              juce::Justification::centredLeft, 2);
+
+            for (int s = 0; s < steps; ++s)
+            {
+                const auto cell = cellBounds (static_cast<int> (r), s).toFloat();
+                const auto step = pattern.get (rows[r], s);
+                const bool downbeat = s % 4 == 0;
+
+                g.setColour (downbeat ? juce::Colour (0xff2a2f38) : control);
+                g.fillRoundedRectangle (cell, 6.0f);
+
+                if (step.isOn())
+                {
+                    // The bar's height shows the velocity.
+                    const float h = cell.getHeight() * (0.25f + 0.75f * step.velocity);
+                    g.setColour (colour.withAlpha (step.accent ? 1.0f : 0.75f));
+                    g.fillRoundedRectangle (cell.withTop (cell.getBottom() - h), 6.0f);
+                    if (step.accent)
+                    {
+                        g.setColour (text);
+                        g.drawRoundedRectangle (cell.reduced (1.0f), 6.0f, 2.0f);
+                        g.setColour (background);
+                        g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+                        g.drawText (">", cell.withHeight (18.0f), juce::Justification::centred);
+                    }
+                }
+
+                if (s == playing)
+                {
+                    g.setColour (text.withAlpha (0.9f));
+                    g.drawRoundedRectangle (cell.expanded (1.5f), 7.0f, 2.0f);
+                }
+            }
+        }
+
+        // Beat numbers under the grid: 1, 2, 3, 4.
+        if (! rows.empty())
+        {
+            g.setColour (mutedText);
+            g.setFont (juce::FontOptions (12.0f));
+            for (int s = 0; s < steps; s += 4)
+                g.drawText (juce::String (s / 4 + 1),
+                            cellBounds (static_cast<int> (rows.size()) - 1, s).translated (0, rowHeight()).withHeight (16),
+                            juce::Justification::centred);
+        }
+    }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        dragRow = dragStep = -1;
+        dragged = false;
+        const auto pos = e.getPosition();
+        for (size_t r = 0; r < rows.size(); ++r)
+        {
+            if (! rowBounds (static_cast<int> (r)).contains (pos))
+                continue;
+            if (pos.x < labelWidth)
+            {
+                processor.playPad (kitPadFor (rows[r]), 0.85f);
+                return;
+            }
+            for (int s = 0; s < steps; ++s)
+                if (cellBounds (static_cast<int> (r), s).expanded (gap / 2 + 3, gap / 2).contains (pos))
+                {
+                    dragRow = rows[r];
+                    dragStep = s;
+                    return;
+                }
+        }
+    }
+
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        if (dragRow < 0 || (! dragged && std::abs (e.getDistanceFromDragStartY()) < 8))
+            return;
+        auto& pattern = processor.getPattern();
+        auto step = pattern.get (dragRow, dragStep);
+        if (! dragged)
+        {
+            startVelocity = step.isOn() ? step.velocity : chanticleer::StepPattern::defaultVelocity;
+            dragged = true;
+        }
+        step.velocity = juce::jlimit (0.1f, 1.0f, startVelocity - static_cast<float> (e.getDistanceFromDragStartY()) / 150.0f);
+        pattern.set (dragRow, dragStep, step);
+        repaint();
+    }
+
+    void mouseUp (const juce::MouseEvent&) override
+    {
+        if (dragRow >= 0 && ! dragged)
+        {
+            // Tap: off, on, accent, off.
+            auto& pattern = processor.getPattern();
+            const auto step = pattern.get (dragRow, dragStep);
+            if (! step.isOn())
+                pattern.set (dragRow, dragStep, { chanticleer::StepPattern::defaultVelocity, false });
+            else if (! step.accent)
+                pattern.set (dragRow, dragStep, { step.velocity, true });
+            else
+                pattern.set (dragRow, dragStep, {});
+            repaint();
+        }
+        dragRow = dragStep = -1;
+    }
+
+private:
+    static constexpr int steps = 16;
+    static constexpr int labelWidth = 92;
+    static constexpr int gap = 4;
+
+    int kitPadFor (int slot) const
+    {
+        const auto* kit = processor.getKit();
+        return kit != nullptr ? kit->findPad (std::string (chanticleer::padSlots[static_cast<size_t> (slot)].id)) : -1;
+    }
+
+    int rowHeight() const
+    {
+        const int n = juce::jmax (1, static_cast<int> (rows.size()));
+        return juce::jlimit (36, 72, (getHeight() - 20) / n);
+    }
+
+    juce::Rectangle<int> rowBounds (int r) const { return { 0, r * rowHeight(), getWidth(), rowHeight() }; }
+
+    juce::Rectangle<int> cellBounds (int r, int s) const
+    {
+        const int beatGap = 6;
+        const float cellW = static_cast<float> (getWidth() - labelWidth - 3 * beatGap - (steps - 1) * gap) / steps;
+        const int x = labelWidth + static_cast<int> (static_cast<float> (s) * (cellW + gap)) + (s / 4) * beatGap;
+        return { x, r * rowHeight() + gap / 2, static_cast<int> (cellW), rowHeight() - gap };
+    }
+
+    void timerCallback() override
+    {
+        const int now = processor.getPlayingStep();
+        if (now != lastStep)
+        {
+            lastStep = now;
+            repaint();
+        }
+    }
+
+    ChanticleerProcessor& processor;
+    std::vector<int> rows;
+    int dragRow = -1, dragStep = -1, lastStep = -2;
+    float startVelocity = 0.0f;
+    bool dragged = false;
+};
+
+//==============================================================================
 ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
     : AudioProcessorEditor (&p), processor (p)
 {
@@ -177,6 +366,39 @@ ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
     };
     addAndMakeVisible (clickButton);
     updateClickButton();
+
+    // Transport (L3, S4): play and stop, tempo, swing.
+    styleButton (playButton);
+    playButton.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffe9c46a));
+    playButton.setColour (juce::TextButton::textColourOnId, background);
+    playButton.onClick = [this]
+    {
+        processor.setPlaying (! processor.isPlaying());
+        updateTransport();
+    };
+    addAndMakeVisible (playButton);
+
+    auto nudge = [this] (juce::TextButton& b, const char* label, std::function<void()> action)
+    {
+        styleButton (b);
+        b.setButtonText (label);
+        b.onClick = [this, action] { action(); updateTransport(); };
+        b.setRepeatSpeed (400, 80); // hold to keep changing
+        addAndMakeVisible (b);
+    };
+    nudge (tempoDown, "-", [this] { processor.setTempo (std::round (processor.getTempo()) - 1.0); });
+    nudge (tempoUp, "+", [this] { processor.setTempo (std::round (processor.getTempo()) + 1.0); });
+    nudge (swingDown, "-", [this] { processor.setSwing (processor.getSwing() - 0.01); });
+    nudge (swingUp, "+", [this] { processor.setSwing (processor.getSwing() + 0.01); });
+
+    styleButton (clearButton);
+    clearButton.setButtonText ("Clear");
+    clearButton.onClick = [this] { processor.getPattern().clear(); stepGrid->repaint(); };
+    addAndMakeVisible (clearButton);
+
+    stepGrid = std::make_unique<StepGrid> (processor);
+    addAndMakeVisible (*stepGrid);
+    updateTransport();
 
     // Full screen for the stage (L1, U3): only the standalone app owns its window.
     if (processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone)
@@ -222,6 +444,15 @@ void ChanticleerEditor::updateClickButton()
     clickButton.setToggleState (running, juce::dontSendNotification);
 }
 
+void ChanticleerEditor::updateTransport()
+{
+    const bool on = processor.isPlaying();
+    playButton.setButtonText (on ? "Stop" : "Play");
+    playButton.setToggleState (on, juce::dontSendNotification);
+    repaint (tempoBox);
+    repaint (swingBox);
+}
+
 void ChanticleerEditor::toggleFullScreen()
 {
     auto& desktop = juce::Desktop::getInstance();
@@ -242,6 +473,18 @@ bool ChanticleerEditor::keyPressed (const juce::KeyPress& key)
     if (key == juce::KeyPress::escapeKey && juce::Desktop::getInstance().getKioskModeComponent() == getTopLevelComponent())
     {
         toggleFullScreen();
+        return true;
+    }
+
+    if (key == juce::KeyPress::spaceKey)
+    {
+        playButton.triggerClick();
+        return true;
+    }
+
+    if (key == juce::KeyPress::spaceKey)
+    {
+        playButton.triggerClick();
         return true;
     }
 
@@ -293,19 +536,30 @@ void ChanticleerEditor::paint (juce::Graphics& g)
     g.drawText (kit != nullptr ? "A3 " + juce::String (kit->name) : "The factory kit could not be loaded",
                 bar.removeFromLeft (320), juce::Justification::centredLeft);
 
-    // Where the step 5 controls will go.
-    if (! laterArea.isEmpty())
+    // Tempo and swing readouts between their - and + buttons.
+    auto readout = [&g] (juce::Rectangle<int> box, const juce::String& value, const juce::String& unit)
+    {
+        g.setColour (text);
+        g.setFont (juce::FontOptions (20.0f, juce::Font::bold));
+        g.drawText (value, box.withTrimmedBottom (box.getHeight() / 3), juce::Justification::centredBottom);
+        g.setColour (mutedText);
+        g.setFont (juce::FontOptions (11.0f));
+        g.drawText (unit, box.withTrimmedTop (box.getHeight() * 2 / 3), juce::Justification::centredTop);
+    };
+    readout (tempoBox, juce::String (processor.getTempo(), 1), "BPM");
+
+    // The pattern panel on the right.
+    if (! patternPanel.isEmpty())
     {
         g.setColour (panel);
-        g.fillRoundedRectangle (laterArea.toFloat(), 16.0f);
+        g.fillRoundedRectangle (patternPanel.toFloat(), 16.0f);
         g.setColour (mutedText);
-        g.setFont (juce::FontOptions (15.0f));
-        g.drawFittedText ("Tap the pads, or use the keys shown on them.\nHigher on a pad is louder; Shift with a key is louder.\n\n"
-                          "Sections, the effects pad and mutes come here in a later step.",
-                          laterArea.reduced (24), juce::Justification::centred, 6);
+        g.setFont (juce::FontOptions (13.0f));
+        g.drawText ("Tap a step: on, accent, off. Drag up or down: loudness. Space: play",
+                    patternPanel.reduced (16, 0).withHeight (48).withTrimmedRight (330), juce::Justification::centredLeft);
+        readout (swingBox, juce::String (juce::roundToInt (processor.getSwing() * 100.0)) + "%", "swing");
     }
 }
-
 void ChanticleerEditor::resized()
 {
     auto area = getLocalBounds();
@@ -317,14 +571,30 @@ void ChanticleerEditor::resized()
     }
     clickButton.setBounds (bar.removeFromRight (160));
 
+    // Transport, after the title and kit name.
+    bar.removeFromLeft (520);
+    playButton.setBounds (bar.removeFromLeft (96));
+    bar.removeFromLeft (12);
+    tempoDown.setBounds (bar.removeFromLeft (48));
+    tempoBox = bar.removeFromLeft (84).withY (0).withHeight (72);
+    tempoUp.setBounds (bar.removeFromLeft (48));
+
     area = area.reduced (24);
 
     // The grid stays square-ish; the rest of the width is the right column.
     const int gap = 12;
-    const int gridSide = juce::jmin (area.getHeight(), area.getWidth() * 6 / 10);
+    const int gridSide = juce::jmin (area.getHeight(), area.getWidth() * 38 / 100);
     auto grid = area.removeFromLeft (gridSide);
     area.removeFromLeft (24);
-    laterArea = area.getWidth() > 120 ? area : juce::Rectangle<int>();
+    patternPanel = area;
+
+    auto header = area.reduced (16, 0).removeFromTop (48).withTrimmedTop (6).withTrimmedBottom (2);
+    clearButton.setBounds (header.removeFromRight (80));
+    header.removeFromRight (16);
+    swingUp.setBounds (header.removeFromRight (40));
+    swingBox = header.removeFromRight (64).withY (patternPanel.getY()).withHeight (48);
+    swingDown.setBounds (header.removeFromRight (40));
+    stepGrid->setBounds (area.reduced (16, 0).withTrimmedTop (56).withTrimmedBottom (12));
 
     const int cell = (gridSide - 3 * gap) / 4;
     for (int i = 0; i < 16; ++i)

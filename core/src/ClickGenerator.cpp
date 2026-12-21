@@ -84,4 +84,15 @@ void ClickGenerator::process (float* output, int numSamples) noexcept
     }
 }
 
+void ClickGenerator::render (float* output, int numSamples) noexcept
+{
+    for (int i = 0; i < numSamples && clickSamplesLeft > 0; ++i)
+    {
+        output[i] += clickGain * static_cast<float> (envelope * std::sin (phase));
+        phase += phaseIncrement;
+        envelope *= envelopeDecay;
+        --clickSamplesLeft;
+    }
+}
+
 } // namespace chanticleer

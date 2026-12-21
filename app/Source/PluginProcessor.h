@@ -6,6 +6,7 @@
 #include "chanticleer/DrumKit.h"
 #include "chanticleer/DrumVoices.h"
 #include "chanticleer/PadLayout.h"
+#include "chanticleer/StepSequencer.h"
 #include "chanticleer/TriggerQueue.h"
 
 #include <atomic>
@@ -52,6 +53,17 @@ public:
     // Message thread: play a pad now. Velocity 0 to 1.
     void playPad (int pad, float velocity) noexcept { padHits.push ({ pad, velocity }); }
 
+    // Step patterns (v0.1 step 4). Pattern pads are the 16 slots of PadLayout.h.
+    chanticleer::StepPattern& getPattern() noexcept { return pattern; }
+    void setPlaying (bool shouldPlay) noexcept { playing.store (shouldPlay); }
+    bool isPlaying() const noexcept { return playing.load(); }
+    void setTempo (double bpm) noexcept { tempo.store (juce::jlimit (40.0, 240.0, bpm)); }
+    double getTempo() const noexcept { return tempo.load(); }
+    void setSwing (double amount) noexcept { swing.store (juce::jlimit (0.5, 0.75, amount)); }
+    double getSwing() const noexcept { return swing.load(); }
+    // The step sounding now, or -1 when stopped.
+    int getPlayingStep() const noexcept { return playingStep.load(); }
+
     // General MIDI drum note for a pad name, or -1.
     static int midiNoteForPad (const std::string& padName);
 
@@ -60,6 +72,17 @@ private:
     chanticleer::DrumVoices voices;
     chanticleer::TriggerQueue padHits;
     int padForNote[128];
+
+    int kitPadForSlot[chanticleer::StepPattern::numPads];
+
+    chanticleer::StepPattern pattern;
+    chanticleer::StepSequencer sequencer;
+    std::array<chanticleer::StepSequencer::Event, chanticleer::StepSequencer::maxEventsPerBlock> stepEvents {};
+    std::array<chanticleer::StepSequencer::Beat, 64> beats {};
+    std::atomic<bool> playing { false };
+    std::atomic<double> tempo { 120.0 }, swing { 0.5 };
+    std::atomic<int> playingStep { -1 };
+    bool wasPlaying = false; // audio thread only
 
     chanticleer::ClickGenerator click;
     std::atomic<bool> clickRunning { false };

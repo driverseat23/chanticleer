@@ -24,5 +24,12 @@ endif()
 
 add_test(NAME kit_factory COMMAND chanticleer_kitfactory_tests)
 
+add_executable(chanticleer_step_tests step_sequencer_test.cpp)
+target_link_libraries(chanticleer_step_tests PRIVATE chanticleer_core)
+if(MSVC)
+    target_compile_options(chanticleer_step_tests PRIVATE /W4 /permissive-)
+endif()
+add_test(NAME step_timing COMMAND chanticleer_step_tests)
+
 add_test(NAME click_timing COMMAND chanticleer_core_tests)
 add_test(NAME processor COMMAND chanticleer_processor_tests)
