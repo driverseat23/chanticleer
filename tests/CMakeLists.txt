@@ -14,9 +14,15 @@ target_compile_definitions(chanticleer_processor_tests PRIVATE
 target_compile_features(chanticleer_processor_tests PRIVATE cxx_std_20)
 target_link_libraries(chanticleer_processor_tests PRIVATE Chanticleer)
 
+add_executable(chanticleer_kitfactory_tests kitfactory_test.cpp)
+target_link_libraries(chanticleer_kitfactory_tests PRIVATE chanticleer_kitfactory)
+
 if(MSVC)
     target_compile_options(chanticleer_core_tests PRIVATE /W4 /permissive-)
+    target_compile_options(chanticleer_kitfactory_tests PRIVATE /W4 /permissive-)
 endif()
+
+add_test(NAME kit_factory COMMAND chanticleer_kitfactory_tests)
 
 add_test(NAME click_timing COMMAND chanticleer_core_tests)
 add_test(NAME processor COMMAND chanticleer_processor_tests)

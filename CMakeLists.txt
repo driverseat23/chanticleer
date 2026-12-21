@@ -31,5 +31,6 @@ FetchContent_MakeAvailable(JUCE)
 enable_testing()
 
 add_subdirectory(core)
+add_subdirectory(kit-factory)
 add_subdirectory(app)
 add_subdirectory(tests)

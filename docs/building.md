@@ -32,6 +32,17 @@ The app keeps its settings in a `Chanticleer data` folder next to `Chanticleer.e
 If it can't write there (for example a read-only USB stick, or `C:\Program Files`), it
 uses `Documents\Chanticleer data` instead.
 
+## Rendering the factory kits
+
+The Kit Factory turns the recipes in `recipes/` into WAV files. After a build:
+
+    build\kit-factory\ChanticleerKitFactory_artefacts\Release\ChanticleerKitFactory.exe recipes out --round-robins
+
+The WAVs land in `out/<kit id>/` (Git ignores them). Kit A3 is ported to C++ so far;
+kit B1 still renders only with the Python reference. Every GitHub build also renders
+kit A3, checks it against the Python reference (test T3), and offers the WAVs as the
+`Kit-A3-renders` download.
+
 ## A note on the offline rule
 
 JUCE's core library brings Windows' network libraries (`WININET.dll`, `WS2_32.dll`)
