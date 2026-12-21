@@ -5,6 +5,7 @@
 #include "chanticleer/ClickGenerator.h"
 #include "chanticleer/DrumKit.h"
 #include "chanticleer/DrumVoices.h"
+#include "chanticleer/PadLayout.h"
 #include "chanticleer/TriggerQueue.h"
 
 #include <atomic>

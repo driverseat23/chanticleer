@@ -20,13 +20,9 @@ ChanticleerProcessor::ChanticleerProcessor()
 int ChanticleerProcessor::midiNoteForPad (const std::string& padName)
 {
     // General MIDI drum map (X2: incoming MIDI notes play pads).
-    if (padName == "kick") return 36;
-    if (padName == "rim") return 37;
-    if (padName == "snare") return 38;
-    if (padName == "clap") return 39;
-    if (padName == "hat-closed") return 42;
-    if (padName == "hat-pedal") return 44;
-    if (padName == "hat-open") return 46;
+    for (const auto& slot : chanticleer::padSlots)
+        if (slot.id == padName)
+            return slot.midiNote;
     return -1;
 }
 
