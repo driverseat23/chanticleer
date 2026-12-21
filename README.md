@@ -12,6 +12,11 @@ third-party samples are used.
 
 Status: Phase 0 (foundations). Licensed under AGPLv3.
 
+## Build the app
+
+See [docs/building.md](docs/building.md). Phase 0 builds an empty app and VST3 plugin
+that play a click on every beat.
+
 ## Listen to the prototype kits
 
 Requires Python 3 with numpy and scipy:

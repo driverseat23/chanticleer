@@ -1,0 +1,19 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "vs2026",
+      "displayName": "Visual Studio 2026, 64-bit",
+      "generator": "Visual Studio 18 2026",
+      "architecture": "x64",
+      "binaryDir": "${sourceDir}/build"
+    }
+  ],
+  "buildPresets": [
+    { "name": "release", "displayName": "Release", "configurePreset": "vs2026", "configuration": "Release" },
+    { "name": "debug", "displayName": "Debug", "configurePreset": "vs2026", "configuration": "Debug" }
+  ],
+  "testPresets": [
+    { "name": "release", "displayName": "Release tests", "configurePreset": "vs2026", "configuration": "Release", "output": { "outputOnFailure": true } }
+  ]
+}
