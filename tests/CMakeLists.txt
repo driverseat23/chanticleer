@@ -1,7 +1,22 @@
 # Automated tests. Plain C++ with no test framework, so no extra dependency is needed.
-# Run them with: ctest --test-dir build -C Release
+# Run them with: ctest --preset release
 
 add_executable(chanticleer_core_tests click_generator_test.cpp)
 target_link_libraries(chanticleer_core_tests PRIVATE chanticleer_core)
 
+# The audio side of the app and plugin, linked against the plugin's shared code.
+add_executable(chanticleer_processor_tests processor_test.cpp)
+target_include_directories(chanticleer_processor_tests PRIVATE
+    ${PROJECT_SOURCE_DIR}/app/Source
+    $<TARGET_PROPERTY:Chanticleer,INCLUDE_DIRECTORIES>)
+target_compile_definitions(chanticleer_processor_tests PRIVATE
+    $<TARGET_PROPERTY:Chanticleer,COMPILE_DEFINITIONS>)
+target_compile_features(chanticleer_processor_tests PRIVATE cxx_std_20)
+target_link_libraries(chanticleer_processor_tests PRIVATE Chanticleer)
+
+if(MSVC)
+    target_compile_options(chanticleer_core_tests PRIVATE /W4 /permissive-)
+endif()
+
 add_test(NAME click_timing COMMAND chanticleer_core_tests)
+add_test(NAME processor COMMAND chanticleer_processor_tests)

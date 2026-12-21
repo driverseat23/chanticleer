@@ -4,6 +4,9 @@
 ChanticleerProcessor::ChanticleerProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Main", juce::AudioChannelSet::stereo(), true))
 {
+    // The standalone app clicks as soon as it opens. Inside a music program the
+    // plugin stays quiet until you press Start click.
+    clickRunning.store (wrapperType == wrapperType_Standalone);
 }
 
 bool ChanticleerProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const

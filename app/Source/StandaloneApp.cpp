@@ -15,11 +15,33 @@
 
 namespace
 {
+// True if we can create the folder and write a file inside it.
+bool isWritableFolder (const juce::File& folder)
+{
+    if (! folder.createDirectory().wasOk())
+        return false;
+
+    const auto probe = folder.getNonexistentChildFile ("write-test", ".tmp", false);
+    const bool ok = probe.replaceWithText ("ok");
+    probe.deleteFile();
+    return ok;
+}
+
+// The "Chanticleer data" folder next to the .exe. If that place can't be written
+// (a read-only USB stick, Program Files), fall back to Documents (spec P5).
 juce::File getUserDataFolder()
 {
-    return juce::File::getSpecialLocation (juce::File::currentExecutableFile)
-               .getParentDirectory()
-               .getChildFile ("Chanticleer data");
+    const auto besideExe = juce::File::getSpecialLocation (juce::File::currentExecutableFile)
+                               .getParentDirectory()
+                               .getChildFile ("Chanticleer data");
+
+    if (isWritableFolder (besideExe))
+        return besideExe;
+
+    const auto inDocuments = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+                                 .getChildFile ("Chanticleer data");
+    inDocuments.createDirectory();
+    return inDocuments;
 }
 
 class ChanticleerStandaloneApp final : public juce::JUCEApplication
@@ -27,13 +49,19 @@ class ChanticleerStandaloneApp final : public juce::JUCEApplication
 public:
     const juce::String getApplicationName() override           { return JucePlugin_Name; }
     const juce::String getApplicationVersion() override        { return JucePlugin_VersionString; }
-    bool moreThanOneInstanceAllowed() override                 { return true; }
-    void anotherInstanceStarted (const juce::String&) override {}
+
+    // One copy at a time: two copies would fight over the audio device and the settings file.
+    bool moreThanOneInstanceAllowed() override                 { return false; }
+
+    void anotherInstanceStarted (const juce::String&) override
+    {
+        if (mainWindow != nullptr)
+            mainWindow->toFront (true);
+    }
 
     void initialise (const juce::String&) override
     {
         const auto folder = getUserDataFolder();
-        folder.createDirectory();
 
         juce::PropertiesFile::Options options;
         options.applicationName = JucePlugin_Name;

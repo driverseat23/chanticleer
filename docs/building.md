@@ -29,6 +29,15 @@ no internet. The finished app never goes online.
 | VST3 plugin | `build/app/Chanticleer_artefacts/Release/VST3/Chanticleer.vst3` |
 
 The app keeps its settings in a `Chanticleer data` folder next to `Chanticleer.exe`.
+If it can't write there (for example a read-only USB stick, or `C:\Program Files`), it
+uses `Documents\Chanticleer data` instead.
+
+## A note on the offline rule
+
+JUCE's core library brings Windows' network libraries (`WININET.dll`, `WS2_32.dll`)
+into the .exe and the .vst3, because it contains classes for web addresses and sockets.
+Chanticleer's own code never uses them, and the GitHub build fails if anyone adds such
+code to `core/`, `app/` or `tests/`. This was reviewed and accepted at the Phase 0 gate.
 
 To try the plugin in a DAW, copy `Chanticleer.vst3` into the DAW's plugin folder,
 or add the `VST3` folder above to the DAW's plugin search paths.

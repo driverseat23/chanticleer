@@ -5,10 +5,15 @@
 *.aiff
 *.mp3
 *.ogg
+*.aifc
+*.m4a
+*.opus
+*.wv
 out/
 out_*/
 
 # Build output
+Chanticleer data/
 build/
 cmake-build-*/
 *.vst3

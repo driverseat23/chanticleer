@@ -36,16 +36,39 @@ jobs:
       - name: Run the tests (including the click timing test)
         run: ctest --preset release
 
-      - name: Check the .exe needs only Windows system files
+      - name: Check the .exe and .vst3 need only Windows system files
         shell: pwsh
         run: |
-          $exe = "build/app/Chanticleer_artefacts/Release/Standalone/Chanticleer.exe"
+          $files = @(
+            "build/app/Chanticleer_artefacts/Release/Standalone/Chanticleer.exe",
+            "build/app/Chanticleer_artefacts/Release/VST3/Chanticleer.vst3/Contents/x86_64-win/Chanticleer.vst3")
           $dumpbin = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -find "VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
-          $dlls = & $dumpbin /dependents $exe | Select-String '^\s+(\S+\.dll)$' | ForEach-Object { $_.Matches[0].Groups[1].Value }
-          $dlls
-          # api-ms-win-* names are Windows API sets, built into Windows itself.
-          $notSystem = $dlls | Where-Object { $_ -notlike "api-ms-win-*" -and -not (Test-Path (Join-Path $env:WINDIR "System32\$_")) }
-          if ($notSystem) { Write-Error "Not a Windows system DLL: $($notSystem -join ', ')"; exit 1 }
+          # The Visual C++ runtime DLLs also sit in System32 on most machines, so name
+          # them explicitly: needing any of them means the static runtime is broken.
+          $runtime = 'vcruntime*', 'msvcp*', 'ucrtbase*', 'concrt*', 'vcomp*', 'api-ms-win-crt-*'
+          $failed = $false
+          foreach ($file in $files) {
+            if (-not (Test-Path $file)) { Write-Error "Missing: $file"; exit 1 }
+            $dlls = & $dumpbin /dependents $file | Select-String '^\s+(\S+\.dll)$' | ForEach-Object { $_.Matches[0].Groups[1].Value }
+            if (-not $dlls) { Write-Error "dumpbin listed no DLLs for $file"; exit 1 }
+            "$file needs: $($dlls -join ', ')"
+            foreach ($dll in $dlls) {
+              $isRuntime = $runtime | Where-Object { $dll -like $_ }
+              # api-ms-win-* names (other than the C runtime ones) are Windows API sets.
+              $isSystem = ($dll -like "api-ms-win-*") -or (Test-Path (Join-Path $env:WINDIR "System32\$dll"))
+              if ($isRuntime -or -not $isSystem) { Write-Error "$file needs a non-Windows DLL: $dll"; $failed = $true }
+            }
+          }
+          if ($failed) { exit 1 }
+
+      - name: Check our code has no network calls (offline rule)
+        shell: pwsh
+        run: |
+          # JUCE links Windows' network libraries, but Chanticleer's own code must never use them.
+          $pattern = '\b(URL|WebInputStream|StreamingSocket|DatagramSocket|InterprocessConnection|WebBrowserComponent)\b|winhttp|wininet|curl'
+          $hits = Get-ChildItem core, app, tests -Recurse -Include *.cpp, *.h, *.hpp | Select-String -Pattern $pattern
+          if ($hits) { $hits; Write-Error "Network code found (CLAUDE.md rule 1)"; exit 1 }
+          "No network code in core/, app/ or tests/."
 
       - name: Validate the VST3 with pluginval
         shell: pwsh
@@ -58,7 +81,15 @@ jobs:
             "--validate-in-process",
             "--output-dir", "pluginval-logs",
             "--validate", "build/app/Chanticleer_artefacts/Release/VST3/Chanticleer.vst3")
-          exit $p.ExitCode
+          "pluginval exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { exit 1 }
+          if (-not (Get-ChildItem pluginval-logs -File -Recurse -ErrorAction SilentlyContinue)) { Write-Error "pluginval wrote no report"; exit 1 }
+
+      - name: Gather the plugin for download
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/vst3 | Out-Null
+          Copy-Item -Recurse build/app/Chanticleer_artefacts/Release/VST3/Chanticleer.vst3 dist/vst3/
 
       - name: Offer the .exe for download
         uses: actions/upload-artifact@v7
@@ -71,7 +102,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: Chanticleer-vst3
-          path: build/app/Chanticleer_artefacts/Release/VST3/
+          path: dist/vst3/
           if-no-files-found: error
 
       - name: Keep the pluginval report
