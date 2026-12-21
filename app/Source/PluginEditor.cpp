@@ -195,7 +195,7 @@ ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
     int width = 1366, height = 728;
     if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
     {
-        const auto area = display->userBounds;
+        const auto area = display->userBounds.toNearestInt();
         width = juce::jlimit (800, 1366, area.getWidth() - 40);
         height = juce::jlimit (450, 728, area.getHeight() - 80);
     }
