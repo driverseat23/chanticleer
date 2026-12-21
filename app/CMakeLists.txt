@@ -21,7 +21,54 @@ target_sources(Chanticleer PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
     Source/StandaloneApp.cpp
+    Source/KitLoader.cpp
 )
+
+# Factory kits are rendered from recipes/ while building (rule 2: no audio in Git)
+# and packed into the .exe and .vst3. The list of files comes from kit.json.
+set(CHANTICLEER_FACTORY_KITS "bank-a/a3-analog-box")
+set(kit_render_dir "${CMAKE_BINARY_DIR}/kits")
+set(kit_files "")
+
+foreach(kit_path IN LISTS CHANTICLEER_FACTORY_KITS)
+    set(kit_dir "${PROJECT_SOURCE_DIR}/recipes/${kit_path}")
+    file(READ "${kit_dir}/kit.json" kit_json)
+    string(JSON kit_id GET "${kit_json}" id)
+    string(JSON pad_count LENGTH "${kit_json}" pads)
+    math(EXPR last_pad "${pad_count} - 1")
+
+    set(kit_outputs "${kit_render_dir}/${kit_id}/kit.json")
+    set(kit_inputs "${kit_dir}/kit.json")
+    foreach(i RANGE ${last_pad})
+        string(JSON pad_name GET "${kit_json}" pads ${i} pad)
+        string(JSON recipe_file GET "${kit_json}" pads ${i} recipe)
+        list(APPEND kit_inputs "${kit_dir}/${recipe_file}")
+        file(READ "${kit_dir}/${recipe_file}" recipe_json)
+        string(JSON round_robins ERROR_VARIABLE no_rr GET "${recipe_json}" variations round_robins)
+        if(no_rr)
+            set(round_robins 1)
+        endif()
+        foreach(k RANGE 1 ${round_robins})
+            list(APPEND kit_outputs "${kit_render_dir}/${kit_id}/${pad_name}-rr${k}.wav")
+        endforeach()
+    endforeach()
+
+    add_custom_command(
+        OUTPUT ${kit_outputs}
+        COMMAND $<TARGET_FILE:ChanticleerKitFactory> "${PROJECT_SOURCE_DIR}/recipes" "${kit_render_dir}" --kit ${kit_id} --round-robins
+        COMMAND ${CMAKE_COMMAND} -E copy "${kit_dir}/kit.json" "${kit_render_dir}/${kit_id}/kit.json"
+        DEPENDS ChanticleerKitFactory ${kit_inputs}
+        COMMENT "Rendering factory kit ${kit_id}"
+        VERBATIM)
+    list(APPEND kit_files ${kit_outputs})
+endforeach()
+
+set_source_files_properties(${kit_files} PROPERTIES GENERATED TRUE)
+juce_add_binary_data(ChanticleerFactoryKits
+    HEADER_NAME FactoryKits.h
+    NAMESPACE FactoryKits
+    SOURCES ${kit_files})
+set_target_properties(ChanticleerFactoryKits PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 
 target_compile_definitions(Chanticleer PUBLIC
     # Offline only (rule 1): leave out JUCE's web browser and its curl network code.
@@ -36,6 +83,7 @@ target_compile_definitions(Chanticleer PUBLIC
 target_link_libraries(Chanticleer
     PRIVATE
         chanticleer_core
+        ChanticleerFactoryKits
         juce::juce_audio_utils
     PUBLIC
         juce::juce_recommended_config_flags

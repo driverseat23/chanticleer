@@ -1,12 +1,33 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "KitLoader.h"
 
 ChanticleerProcessor::ChanticleerProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Main", juce::AudioChannelSet::stereo(), true))
 {
-    // The standalone app clicks as soon as it opens. Inside a music program the
-    // plugin stays quiet until you press Start click.
-    clickRunning.store (wrapperType == wrapperType_Standalone);
+    // The click is a metronome now: it starts off, and the window switches it on.
+    clickRunning.store (false);
+
+    kit = loadFactoryKit();
+
+    std::fill (std::begin (padForNote), std::end (padForNote), -1);
+    if (kit != nullptr)
+        for (size_t i = 0; i < kit->pads.size(); ++i)
+            if (const int note = midiNoteForPad (kit->pads[i].name); note >= 0)
+                padForNote[note] = static_cast<int> (i);
+}
+
+int ChanticleerProcessor::midiNoteForPad (const std::string& padName)
+{
+    // General MIDI drum map (X2: incoming MIDI notes play pads).
+    if (padName == "kick") return 36;
+    if (padName == "rim") return 37;
+    if (padName == "snare") return 38;
+    if (padName == "clap") return 39;
+    if (padName == "hat-closed") return 42;
+    if (padName == "hat-pedal") return 44;
+    if (padName == "hat-open") return 46;
+    return -1;
 }
 
 bool ChanticleerProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -17,6 +38,8 @@ bool ChanticleerProcessor::isBusesLayoutSupported (const BusesLayout& layouts) c
 
 void ChanticleerProcessor::prepareToPlay (double sampleRate, int)
 {
+    // Audio is stopped while this runs, so the voices can be reset safely.
+    voices.setKit (kit.get(), sampleRate);
     click.prepare (sampleRate);
     click.setTempo (120.0);
     wasRunning = false;
@@ -25,24 +48,55 @@ void ChanticleerProcessor::prepareToPlay (double sampleRate, int)
 void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
-    midi.clear();
     buffer.clear();
 
-    const bool running = clickRunning.load();
+    const int numSamples = buffer.getNumSamples();
+    if (buffer.getNumChannels() == 0 || numSamples == 0)
+    {
+        midi.clear();
+        return;
+    }
 
+    float* out = buffer.getWritePointer (0);
+
+    // Taps from the window play at the start of this block.
+    chanticleer::PadHit hit;
+    while (padHits.pop (hit))
+        voices.trigger (hit.pad, hit.velocity);
+
+    // MIDI notes play at their exact position in the block.
+    int position = 0;
+    for (const auto metadata : midi)
+    {
+        const auto message = metadata.getMessage();
+        if (! message.isNoteOn())
+            continue;
+
+        const int pad = padForNote[message.getNoteNumber()];
+        if (pad < 0)
+            continue;
+
+        const int at = juce::jlimit (0, numSamples, metadata.samplePosition);
+        if (at > position)
+        {
+            voices.process (out + position, at - position);
+            position = at;
+        }
+        voices.trigger (pad, message.getFloatVelocity());
+    }
+    if (position < numSamples)
+        voices.process (out + position, numSamples - position);
+    midi.clear();
+
+    const bool running = clickRunning.load();
     if (running && ! wasRunning)
         click.reset(); // restart on beat 1 when switched on
-
     wasRunning = running;
-
-    if (! running || buffer.getNumChannels() == 0)
-        return;
-
-    // Render the click into the first channel, then copy it to the others.
-    click.process (buffer.getWritePointer (0), buffer.getNumSamples());
+    if (running)
+        click.process (out, numSamples);
 
     for (int ch = 1; ch < buffer.getNumChannels(); ++ch)
-        buffer.copyFrom (ch, 0, buffer, 0, 0, buffer.getNumSamples());
+        buffer.copyFrom (ch, 0, buffer, 0, 0, numSamples);
 }
 
 juce::AudioProcessorEditor* ChanticleerProcessor::createEditor()

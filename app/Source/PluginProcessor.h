@@ -3,11 +3,15 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "chanticleer/ClickGenerator.h"
+#include "chanticleer/DrumKit.h"
+#include "chanticleer/DrumVoices.h"
+#include "chanticleer/TriggerQueue.h"
 
 #include <atomic>
+#include <memory>
 
 // The audio side shared by the standalone app and the VST3 plugin.
-// Phase 0: plays a metronome click so we can hear that audio works.
+// Plays the factory kit (from pad taps and MIDI notes) and a metronome click.
 class ChanticleerProcessor final : public juce::AudioProcessor
 {
 public:
@@ -41,9 +45,23 @@ public:
     void setClickRunning (bool shouldRun) noexcept { clickRunning.store (shouldRun); }
     bool isClickRunning() const noexcept { return clickRunning.load(); }
 
+    // The loaded kit (nullptr if it failed to load). Read-only after construction.
+    const chanticleer::DrumKit* getKit() const noexcept { return kit.get(); }
+
+    // Message thread: play a pad now. Velocity 0 to 1.
+    void playPad (int pad, float velocity) noexcept { padHits.push ({ pad, velocity }); }
+
+    // General MIDI drum note for a pad name, or -1.
+    static int midiNoteForPad (const std::string& padName);
+
 private:
+    std::unique_ptr<chanticleer::DrumKit> kit;
+    chanticleer::DrumVoices voices;
+    chanticleer::TriggerQueue padHits;
+    int padForNote[128];
+
     chanticleer::ClickGenerator click;
-    std::atomic<bool> clickRunning { true };
+    std::atomic<bool> clickRunning { false };
     bool wasRunning = false; // audio thread only
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChanticleerProcessor)

@@ -83,6 +83,40 @@ int main()
         check (buffer.getMagnitude (0, 0, 256) > 0.1f, "click sounds in mono");
     }
 
+    // The factory kit A3 is packed into the app and plays from pad taps and MIDI notes.
+    {
+        ChanticleerProcessor processor;
+        const auto* kit = processor.getKit();
+        check (kit != nullptr && kit->pads.size() == 5, "kit A3 loads with five pads");
+        if (kit != nullptr)
+        {
+            bool allFour = true;
+            for (const auto& pad : kit->pads)
+                allFour = allFour && pad.variations.size() == 4;
+            check (allFour, "every A3 pad has four round robins");
+            check (kit->pads[static_cast<size_t> (kit->findPad ("hat-open"))].chokeGroup
+                       == kit->pads[static_cast<size_t> (kit->findPad ("hat-closed"))].chokeGroup
+                   && kit->pads[static_cast<size_t> (kit->findPad ("hat-open"))].chokeGroup >= 0,
+                   "the two hats share a choke group");
+        }
+
+        processor.prepareToPlay (48000.0, 512);
+        juce::AudioBuffer<float> buffer (2, 512);
+
+        processor.playPad (0, 1.0f);
+        processor.processBlock (buffer, midi);
+        check (buffer.getMagnitude (0, 0, 512) > 0.3f, "a tap on the kick pad sounds");
+
+        processor.processBlock (buffer, midi);
+        juce::MidiBuffer notes;
+        notes.addEvent (juce::MidiMessage::noteOn (10, 38, 1.0f), 256);
+        juce::AudioBuffer<float> quiet (2, 512);
+        for (int i = 0; i < 50; ++i) processor.processBlock (quiet, midi); // let the kick die away
+        processor.processBlock (buffer, notes);
+        check (buffer.getMagnitude (0, 0, 250) < 0.02f && buffer.getMagnitude (0, 256, 256) > 0.3f,
+               "a MIDI snare note plays at its exact position");
+    }
+
     if (failures == 0)
         std::printf ("All processor tests passed.\n");
 

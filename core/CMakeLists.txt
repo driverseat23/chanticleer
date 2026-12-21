@@ -2,6 +2,7 @@
 
 add_library(chanticleer_core STATIC
     src/ClickGenerator.cpp
+    src/DrumVoices.cpp
 )
 
 target_include_directories(chanticleer_core PUBLIC include)
