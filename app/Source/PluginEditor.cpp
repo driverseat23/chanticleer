@@ -419,7 +419,16 @@ ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
                 apply (typed.getDoubleValue());
             updateTransport();
         };
-        l.onEditorHide = [this] { updateTransport(); grabKeyboardFocus(); };
+        // Don't refresh the number here: on Enter, JUCE calls this after taking the
+        // typed text but before onTextChange, so a refresh would put the old value back.
+        l.onEditorHide = [this]
+        {
+            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<ChanticleerEditor> (this)]
+            {
+                if (safe != nullptr)
+                    safe->grabKeyboardFocus();
+            });
+        };
         addAndMakeVisible (l);
     };
     typeable (tempoValue, [this] (double v) { processor.setTempo (v); });

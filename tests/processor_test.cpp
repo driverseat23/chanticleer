@@ -3,6 +3,8 @@
 
 #include "PluginProcessor.h"
 
+#include <juce_gui_basics/juce_gui_basics.h>
+
 #include <cstdio>
 
 namespace
@@ -138,6 +140,43 @@ int main()
         check (silentBefore, "nothing plays before the kick's step");
         processor.processBlock (buffer, midi);
         check (buffer.getMagnitude (0, 0, 480) > 0.3f && processor.getPlayingStep() == 4, "the kick plays on its step");
+    }
+
+    // Typing a tempo or swing and pressing Enter keeps the typed value.
+    {
+        juce::ScopedJuceInitialiser_GUI gui;
+        ChanticleerProcessor processor;
+        std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
+
+        auto findLabel = [&editor] (const juce::String& shown) -> juce::Label*
+        {
+            for (auto* child : editor->getChildren())
+                if (auto* label = dynamic_cast<juce::Label*> (child); label != nullptr && label->getText() == shown)
+                    return label;
+            return nullptr;
+        };
+        auto typeAndEnter = [] (juce::Label& label, const juce::String& typed)
+        {
+            label.showEditor();
+            auto* textEditor = label.getCurrentTextEditor();
+            textEditor->setText (typed, false);
+            // What the text box does when Enter is pressed (it normally arrives as a message).
+            static_cast<juce::Component&> (*textEditor).handleCommandMessage (0x10003001);
+        };
+
+        auto* tempoLabel = findLabel ("120.0");
+        auto* swingLabel = findLabel ("50%");
+        check (tempoLabel != nullptr && swingLabel != nullptr, "tempo and swing numbers are shown");
+        if (tempoLabel != nullptr && swingLabel != nullptr)
+        {
+            typeAndEnter (*tempoLabel, "97.5");
+            check (processor.getTempo() == 97.5 && tempoLabel->getText() == "97.5", "a typed tempo stays after Enter");
+            typeAndEnter (*swingLabel, "62");
+            check (std::abs (processor.getSwing() - 0.62) < 1e-9 && swingLabel->getText() == "62%", "a typed swing stays after Enter");
+            typeAndEnter (*tempoLabel, "999");
+            check (processor.getTempo() == 240.0 && tempoLabel->getText() == "240.0", "a tempo out of range goes to the nearest allowed one");
+        }
+        editor.reset();
     }
 
     if (failures == 0)
