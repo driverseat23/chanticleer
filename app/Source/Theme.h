@@ -64,6 +64,9 @@ public:
     void drawButtonText (juce::Graphics&, juce::TextButton&, bool isHighlighted, bool isDown) override;
     juce::Font getTextButtonFont (juce::TextButton&, int buttonHeight) override;
     juce::Font getLabelFont (juce::Label&) override;
+    juce::Font getAlertWindowTitleFont() override;
+    juce::Font getAlertWindowMessageFont() override;
+    juce::Font getAlertWindowFont() override;
 
     static void setInstrument (juce::Button& b, juce::Colour c) { b.getProperties().set ("inst", static_cast<juce::int64> (c.getARGB())); }
 

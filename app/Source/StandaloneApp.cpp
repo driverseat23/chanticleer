@@ -1,4 +1,4 @@
-﻿// Start-up for the standalone .exe.
+// Start-up for the standalone .exe.
 //
 // JUCE's built-in standalone start-up saves its settings (audio device and so on)
 // in the user's AppData folder. CLAUDE.md rule 5 says user data lives in a folder
@@ -12,6 +12,8 @@
 
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_audio_plugin_client/Standalone/juce_StandaloneFilterWindow.h>
+
+#include "PluginProcessor.h"
 
 namespace
 {
@@ -76,6 +78,11 @@ public:
                                                                       nullptr,
                                                                       juce::Array<juce::StandalonePluginHolder::PluginInOuts> {},
                                                                       false);
+
+        // Named songs go in "Chanticleer data\Songs" (P5). The last state, song
+        // included, was already restored from the settings file by the holder.
+        if (auto* processor = dynamic_cast<ChanticleerProcessor*> (holder->processor.get()))
+            processor->setSongsFolder (folder.getChildFile ("Songs"));
 
         if (juce::Desktop::getInstance().getDisplays().displays.isEmpty())
         {

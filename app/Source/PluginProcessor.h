@@ -41,8 +41,32 @@ public:
     const juce::String getProgramName (int) override { return {}; }
     void changeProgramName (int, const juce::String&) override {}
 
-    void getStateInformation (juce::MemoryBlock&) override {}
-    void setStateInformation (const void*, int) override {}
+    // The whole state as a project (S9): a DAW saves it in its own project, and the
+    // standalone app keeps it in its settings so it reopens exactly as it was left.
+    void getStateInformation (juce::MemoryBlock&) override;
+    void setStateInformation (const void*, int) override;
+
+    // Songs (S9, P5): JSON files with a format version, so old songs always open.
+    // Message thread only. See docs/project-format.md.
+    static constexpr int projectFormatVersion = 1;
+    static constexpr const char* songFileExtension = ".chanticleer";
+    juce::var getSong() const;                         // patterns, tempo, swing
+    juce::Result setSong (const juce::var& song);      // leaves everything as it was if it fails
+    juce::Result saveSong (const juce::File& file);
+    juce::Result loadSong (const juce::File& file);
+    void newSong();
+    juce::File getSongFile() const;                    // none until saved or opened
+    juce::String getSongName() const;
+    bool hasUnsavedChanges() const;
+
+    // Where named songs live: "Chanticleer data\Songs" next to the .exe. Set by the
+    // standalone app only; a plugin's songs live in the DAW's project instead.
+    void setSongsFolder (const juce::File& folder) { songsFolder = folder; }
+    juce::File getSongsFolder() const { return songsFolder; }
+
+    // Light, dark or system (0, 1, 2), kept with the state.
+    int getAppearance() const noexcept { return appearance.load(); }
+    void setAppearance (int a) noexcept { appearance.store (juce::jlimit (0, 2, a)); }
 
     // Called from the window (message thread); read by the audio thread.
     void setClickRunning (bool shouldRun) noexcept { clickRunning.store (shouldRun); }
@@ -108,6 +132,14 @@ private:
     int padForNote[128];
 
     int kitPadForSlot[chanticleer::StepPattern::numPads];
+
+    juce::String songText() const; // the song as JSON, to spot unsaved changes
+
+    mutable juce::CriticalSection songLock; // guards the three below (never the audio thread)
+    juce::File songFile;
+    juce::String savedSongText;
+    juce::File songsFolder;
+    std::atomic<int> appearance { 2 };
 
     chanticleer::PatternBank bank;
     std::atomic<int> shownPattern { 0 }, playingSection { -1 };

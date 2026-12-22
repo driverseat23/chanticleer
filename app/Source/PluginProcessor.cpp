@@ -21,6 +21,9 @@ ChanticleerProcessor::ChanticleerProcessor()
         for (size_t s = 0; s < chanticleer::padSlots.size(); ++s)
             kitPadForSlot[s] = kit->findPad (std::string (chanticleer::padSlots[s].id));
     }
+
+    // A fresh start is a new song with nothing to save yet.
+    savedSongText = songText();
 }
 
 int ChanticleerProcessor::midiNoteForPad (const std::string& padName)
@@ -196,6 +199,204 @@ void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     }
     for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
         buffer.copyFrom (ch, 0, buffer, 0, 0, numSamples);
+}
+
+//==============================================================================
+// Songs and saved state (S9). The format is described in docs/project-format.md.
+namespace
+{
+constexpr const char* formatName = "Chanticleer song";
+constexpr const char* patternKeys[chanticleer::PatternBank::numSections] = { "intro", "verse", "chorus", "bridge", "outro" };
+
+juce::var patternToVar (const chanticleer::StepPattern& pattern)
+{
+    auto* obj = new juce::DynamicObject();
+    obj->setProperty ("length", pattern.getLength());
+    auto* steps = new juce::DynamicObject();
+    for (size_t pad = 0; pad < chanticleer::padSlots.size(); ++pad)
+    {
+        juce::Array<juce::var> hits;
+        for (int s = 0; s < chanticleer::StepPattern::maxSteps; ++s)
+        {
+            const auto step = pattern.get (static_cast<int> (pad), s);
+            if (step.isOn())
+                hits.add (juce::Array<juce::var> { s, juce::roundToInt (step.velocity * 127.0f), step.accent ? 1 : 0 });
+        }
+        if (! hits.isEmpty())
+            steps->setProperty (juce::Identifier (juce::String (std::string (chanticleer::padSlots[pad].id))), hits);
+    }
+    obj->setProperty ("steps", juce::var (steps));
+    return juce::var (obj);
+}
+
+// Reads one pattern into `out`; unknown pads and bad entries are skipped.
+void varToPattern (const juce::var& v, chanticleer::StepPattern& out)
+{
+    out.clear();
+    out.setLength (v.hasProperty ("length") ? static_cast<int> (v["length"]) : 16);
+    const auto steps = v["steps"];
+    for (size_t pad = 0; pad < chanticleer::padSlots.size(); ++pad)
+    {
+        const auto* hits = steps[juce::Identifier (juce::String (std::string (chanticleer::padSlots[pad].id)))].getArray();
+        if (hits == nullptr)
+            continue;
+        for (const auto& hit : *hits)
+        {
+            const auto* fields = hit.getArray();
+            if (fields == nullptr || fields->size() < 2)
+                continue;
+            const int step = static_cast<int> ((*fields)[0]);
+            const int velocity = juce::jlimit (0, 127, static_cast<int> ((*fields)[1]));
+            const bool accent = fields->size() > 2 && static_cast<int> ((*fields)[2]) != 0;
+            if (velocity > 0)
+                out.set (static_cast<int> (pad), step, { static_cast<float> (velocity) / 127.0f, accent });
+        }
+    }
+}
+} // namespace
+
+juce::var ChanticleerProcessor::getSong() const
+{
+    auto* song = new juce::DynamicObject();
+    song->setProperty ("format", formatName);
+    song->setProperty ("formatVersion", projectFormatVersion);
+    song->setProperty ("kit", kit != nullptr ? juce::String (kit->id) : juce::String());
+    song->setProperty ("tempo", tempo.load());
+    song->setProperty ("swing", swing.load());
+
+    auto* sections = new juce::DynamicObject();
+    for (int i = 0; i < chanticleer::PatternBank::numSections; ++i)
+        sections->setProperty (patternKeys[i], patternToVar (bank.patterns[static_cast<size_t> (i)]));
+    song->setProperty ("sections", juce::var (sections));
+    song->setProperty ("fill", patternToVar (bank.patterns[chanticleer::PatternBank::fill]));
+    return juce::var (song);
+}
+
+juce::Result ChanticleerProcessor::setSong (const juce::var& song)
+{
+    if (song["format"].toString() != formatName)
+        return juce::Result::fail ("This is not a Chanticleer song.");
+    const int version = static_cast<int> (song["formatVersion"]);
+    if (version < 1)
+        return juce::Result::fail ("This song file is damaged: it has no format version.");
+    if (version > projectFormatVersion)
+        return juce::Result::fail ("This song was saved by a newer Chanticleer. Update the app to open it.");
+
+    // Read everything first, so a damaged file changes nothing.
+    std::array<chanticleer::StepPattern, chanticleer::PatternBank::fill + 1> read;
+    for (int i = 0; i < chanticleer::PatternBank::numSections; ++i)
+        varToPattern (song["sections"][patternKeys[i]], read[static_cast<size_t> (i)]);
+    varToPattern (song["fill"], read[chanticleer::PatternBank::fill]);
+
+    for (size_t p = 0; p < read.size(); ++p)
+    {
+        auto& target = bank.patterns[p];
+        target.setLength (read[p].getLength());
+        for (int pad = 0; pad < chanticleer::StepPattern::numPads; ++pad)
+            for (int s = 0; s < chanticleer::StepPattern::maxSteps; ++s)
+                target.set (pad, s, read[p].get (pad, s));
+    }
+    setTempo (song.hasProperty ("tempo") ? static_cast<double> (song["tempo"]) : 120.0);
+    setSwing (song.hasProperty ("swing") ? static_cast<double> (song["swing"]) : 0.5);
+    return juce::Result::ok();
+}
+
+juce::String ChanticleerProcessor::songText() const
+{
+    return juce::JSON::toString (getSong());
+}
+
+juce::Result ChanticleerProcessor::saveSong (const juce::File& file)
+{
+    const auto text = songText();
+    if (! file.getParentDirectory().createDirectory().wasOk() || ! file.replaceWithText (text))
+        return juce::Result::fail ("Could not write " + file.getFullPathName());
+
+    const juce::ScopedLock sl (songLock);
+    songFile = file;
+    savedSongText = text;
+    return juce::Result::ok();
+}
+
+juce::Result ChanticleerProcessor::loadSong (const juce::File& file)
+{
+    juce::var song;
+    const auto parsed = juce::JSON::parse (file.loadFileAsString(), song);
+    if (parsed.failed())
+        return juce::Result::fail ("This song file is damaged and can't be opened.");
+    const auto result = setSong (song);
+    if (result.failed())
+        return result;
+
+    const juce::ScopedLock sl (songLock);
+    songFile = file;
+    savedSongText = songText();
+    return result;
+}
+
+void ChanticleerProcessor::newSong()
+{
+    for (auto& p : bank.patterns)
+    {
+        p.clear();
+        p.setLength (16);
+    }
+    setTempo (120.0);
+    setSwing (0.5);
+    queueSection (0);
+
+    const juce::ScopedLock sl (songLock);
+    songFile = juce::File();
+    savedSongText = songText();
+}
+
+juce::File ChanticleerProcessor::getSongFile() const
+{
+    const juce::ScopedLock sl (songLock);
+    return songFile;
+}
+
+juce::String ChanticleerProcessor::getSongName() const
+{
+    const auto file = getSongFile();
+    return file == juce::File() ? juce::String ("New song") : file.getFileNameWithoutExtension();
+}
+
+bool ChanticleerProcessor::hasUnsavedChanges() const
+{
+    const auto now = songText();
+    const juce::ScopedLock sl (songLock);
+    return now != savedSongText;
+}
+
+void ChanticleerProcessor::getStateInformation (juce::MemoryBlock& dest)
+{
+    auto state = getSong();
+    if (auto* obj = state.getDynamicObject())
+    {
+        const juce::ScopedLock sl (songLock);
+        obj->setProperty ("songFile", songFile.getFullPathName());
+        obj->setProperty ("savedSong", savedSongText);
+        obj->setProperty ("appearance", appearance.load());
+    }
+    const auto text = juce::JSON::toString (state, true);
+    dest.replaceAll (text.toRawUTF8(), text.getNumBytesAsUTF8());
+}
+
+void ChanticleerProcessor::setStateInformation (const void* data, int size)
+{
+    juce::var state;
+    if (juce::JSON::parse (juce::String::fromUTF8 (static_cast<const char*> (data), size), state).failed())
+        return;
+    if (setSong (state).failed())
+        return;
+
+    if (state.hasProperty ("appearance"))
+        setAppearance (static_cast<int> (state["appearance"]));
+    const juce::ScopedLock sl (songLock);
+    const auto path = state["songFile"].toString();
+    songFile = juce::File::isAbsolutePath (path) ? juce::File (path) : juce::File();
+    savedSongText = state.hasProperty ("savedSong") ? state["savedSong"].toString() : juce::JSON::toString (getSong());
 }
 
 juce::AudioProcessorEditor* ChanticleerProcessor::createEditor()

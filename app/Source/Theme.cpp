@@ -107,7 +107,21 @@ void HardwareLookAndFeel::applyTheme()
     setColour (juce::TextEditor::highlightColourId, theme (Colour::accent).withAlpha (0.4f));
     setColour (juce::TextEditor::highlightedTextColourId, theme (Colour::lcd_ink));
     setColour (juce::CaretComponent::caretColourId, theme (Colour::lcd_ink));
+
+    // Dialogs (save, messages): a panel with ink text and a recessed name field.
+    setColour (juce::AlertWindow::backgroundColourId, theme (Colour::panel));
+    setColour (juce::AlertWindow::textColourId, theme (Colour::ink));
+    setColour (juce::AlertWindow::outlineColourId, theme (Colour::edge));
+    setColour (juce::TextEditor::backgroundColourId, theme (Colour::well));
+    setColour (juce::TextEditor::textColourId, theme (Colour::ink));
+    setColour (juce::TextEditor::outlineColourId, theme (Colour::edge));
+    setColour (juce::TextEditor::focusedOutlineColourId, theme (Colour::focus));
+    setColour (juce::ScrollBar::thumbColourId, theme (Colour::edge));
 }
+
+juce::Font HardwareLookAndFeel::getAlertWindowTitleFont() { return Theme::label (20.0f, true); }
+juce::Font HardwareLookAndFeel::getAlertWindowMessageFont() { return Theme::body (15.0f); }
+juce::Font HardwareLookAndFeel::getAlertWindowFont() { return Theme::body (15.0f); }
 
 void HardwareLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&, bool isHighlighted, bool isDown)
 {

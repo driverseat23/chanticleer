@@ -33,6 +33,7 @@ private:
     class StepGrid;
     class EffectsPad;
     class HoldKey;
+    class SongPicker;
 
     void timerCallback() override;
     void themeChanged();
@@ -42,6 +43,16 @@ private:
     void pressFill (bool down);
     void tapTempo();
     juce::String shownPatternName() const;
+
+    // Songs (S9): NEW, OPEN and SAVE, in the standalone app.
+    void newSongPressed();
+    void openSongPressed();
+    void saveSongPressed();
+    void writeSong (const juce::File& file);
+    void openSong (const juce::File& file);
+    void songChanged();                                    // after a new or opened song
+    void confirmDiscard (std::function<void()> then);      // asks first if there are unsaved changes
+    void showMessage (const juce::String& title, const juce::String& text);
 
     ChanticleerProcessor& processor;
     Theme theme;
@@ -70,6 +81,11 @@ private:
 
     // Footer
     std::array<juce::TextButton, 3> appearanceButtons;
+    juce::TextButton newSongButton, openSongButton, saveSongButton;
+    juce::Rectangle<int> songBox, statusBox;
+    juce::String songLine;
+    std::unique_ptr<juce::AlertWindow> saveDialog;
+    std::unique_ptr<SongPicker> songPicker;
 
     // Areas painted by the editor itself.
     juce::Rectangle<int> header, lcdBox, padsPanel, sectionsPanel, effectsPanel, mutesPanel, stepsPanel, footer;

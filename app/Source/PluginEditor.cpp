@@ -486,6 +486,78 @@ private:
 };
 
 //==============================================================================
+// OPEN: the saved songs as a list of keys, newest first, over the whole screen.
+class ChanticleerEditor::SongPicker final : public juce::Component
+{
+public:
+    SongPicker (const Theme& t, const juce::File& folder, std::function<void (juce::File)> picked)
+        : theme (t), onPicked (std::move (picked))
+    {
+        auto files = folder.findChildFiles (juce::File::findFiles, false, juce::String ("*") + ChanticleerProcessor::songFileExtension);
+        std::sort (files.begin(), files.end(), [] (const juce::File& a, const juce::File& b)
+                   { return a.getLastModificationTime() > b.getLastModificationTime(); });
+
+        for (const auto& file : files)
+        {
+            auto* b = keys.add (new juce::TextButton (file.getFileNameWithoutExtension()));
+            b->onClick = [this, file] { onPicked (file); };
+            keyOnly (*b);
+            list.addAndMakeVisible (b);
+        }
+        viewport.setViewedComponent (&list, false);
+        viewport.setScrollBarsShown (true, false);
+        viewport.setScrollOnDragMode (juce::Viewport::ScrollOnDragMode::all); // drag the list with a finger
+        addAndMakeVisible (viewport);
+
+        cancel.setButtonText ("Cancel");
+        cancel.onClick = [this] { onPicked ({}); };
+        keyOnly (cancel);
+        addAndMakeVisible (cancel);
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (theme (C::chassis).withAlpha (0.85f));
+        drawPanel (g, theme, box, "Open song");
+        if (keys.isEmpty())
+        {
+            g.setColour (theme (C::ink));
+            g.setFont (Theme::body());
+            g.drawText ("No saved songs yet. Press SAVE to keep one.", viewport.getBounds(), juce::Justification::centred);
+        }
+    }
+
+    void resized() override
+    {
+        box = getLocalBounds().withSizeKeepingCentre (juce::jmin (440, getWidth() - 40), juce::jmin (520, getHeight() - 40));
+        auto inner = box.reduced (design::space_4).withTrimmedTop (panelTitle - design::space_4);
+        cancel.setBounds (inner.removeFromBottom (design::key_h + 4).removeFromRight (120));
+        inner.removeFromBottom (design::space_3);
+        viewport.setBounds (inner);
+
+        const int rowH = design::key_h + 4, gap = design::space_2;
+        list.setSize (inner.getWidth() - 12, juce::jmax (1, keys.size() * (rowH + gap)));
+        for (int i = 0; i < keys.size(); ++i)
+            keys[i]->setBounds (0, i * (rowH + gap), list.getWidth(), rowH);
+    }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (! box.contains (e.getPosition())) // a tap outside the list closes it
+            onPicked ({});
+    }
+
+private:
+    const Theme& theme;
+    std::function<void (juce::File)> onPicked;
+    juce::OwnedArray<juce::TextButton> keys;
+    juce::Component list;
+    juce::Viewport viewport;
+    juce::TextButton cancel;
+    juce::Rectangle<int> box;
+};
+
+//==============================================================================
 ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
     : AudioProcessorEditor (&p), processor (p)
 {
@@ -619,8 +691,20 @@ ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
         appearanceButtons[i].setConnectedEdges ((i > 0 ? juce::Button::ConnectedOnLeft : 0) | (i < 2 ? juce::Button::ConnectedOnRight : 0));
     }
 
-    theme.onChange = [this] { themeChanged(); };
-    themeChanged();
+    // Songs: only the standalone app has a Songs folder; a DAW saves the plugin itself.
+    if (processor.getSongsFolder() != juce::File())
+    {
+        key (newSongButton, "New", [this] { newSongPressed(); });
+        key (openSongButton, "Open", [this] { openSongPressed(); });
+        key (saveSongButton, "Save", [this] { saveSongPressed(); });
+    }
+
+    theme.onChange = [this]
+    {
+        processor.setAppearance (static_cast<int> (theme.getAppearance()));
+        themeChanged();
+    };
+    theme.setAppearance (static_cast<Theme::Appearance> (processor.getAppearance()));
     updateTransport();
     updateSections();
 
@@ -642,6 +726,8 @@ ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
 
 ChanticleerEditor::~ChanticleerEditor()
 {
+    saveDialog = nullptr;
+    songPicker = nullptr;
     theme.onChange = nullptr;
     auto& desktop = juce::Desktop::getInstance();
     if (desktop.getKioskModeComponent() == getTopLevelComponent())
@@ -745,6 +831,19 @@ void ChanticleerEditor::timerCallback()
         blink = ! blink;
     }
     updateSections();
+
+    // The song's name, and whether it has changes that are not saved yet.
+    if (blinkCount % 15 == 0)
+    {
+        auto line = processor.getSongName();
+        if (processor.hasUnsavedChanges())
+            line += juce::String (juce::CharPointer_UTF8 (" \xc2\xb7 not saved"));
+        if (line != songLine)
+        {
+            songLine = line;
+            repaint (songBox);
+        }
+    }
 
     // The section name in the display follows what is playing.
     const int section = processor.getPlayingSection() * 10 + processor.getShownPattern();
@@ -861,13 +960,21 @@ void ChanticleerEditor::paint (juce::Graphics& g)
     g.setColour (theme (C::line));
     g.fillRect (footer.withHeight (1));
     g.setColour (theme (C::ink_muted));
+    g.setFont (Theme::silkscreen());
+    auto songArea = songBox;
+    g.drawText ("SONG", songArea.removeFromLeft (52), juce::Justification::centredLeft);
+    g.setColour (theme (C::ink));
+    g.setFont (Theme::body (15.0f));
+    g.drawFittedText (songLine, songArea, juce::Justification::centredLeft, 1, 0.9f);
+
+    g.setColour (theme (C::ink_muted));
     g.setFont (Theme::body (13.0f));
     const bool standalone = processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone;
     const double rate = processor.getSampleRate();
     juce::String status = standalone ? "Standalone" : "VST3 plugin";
     if (rate > 0.0)
         status += juce::String (juce::CharPointer_UTF8 (" \xc2\xb7 ")) + juce::String (rate / 1000.0, 1) + " kHz";
-    g.drawText (status, footer.reduced (design::space_4, 0), juce::Justification::centredLeft);
+    g.drawText (status, statusBox, juce::Justification::centredRight);
     g.setFont (Theme::body (15.0f));
     g.drawText ("Appearance", appearanceButtons[0].getBounds().withX (appearanceButtons[0].getX() - 112).withWidth (100),
                 juce::Justification::centredRight);
@@ -922,7 +1029,22 @@ void ChanticleerEditor::resized()
         auto f = footer.reduced (m, (52 - keyH) / 2);
         for (int i = 2; i >= 0; --i)
             appearanceButtons[static_cast<size_t> (i)].setBounds (f.removeFromRight (84));
+        f.removeFromRight (112 + design::space_6); // "Appearance"
+
+        if (saveSongButton.isVisible())
+        {
+            for (auto* b : { &newSongButton, &openSongButton, &saveSongButton })
+            {
+                b->setBounds (f.removeFromLeft (84));
+                f.removeFromLeft (design::space_2);
+            }
+            f.removeFromLeft (design::space_4);
+        }
+        statusBox = f.removeFromRight (juce::jmin (200, f.getWidth() / 3));
+        songBox = f.withTrimmedRight (design::space_4);
     }
+    if (songPicker != nullptr)
+        songPicker->setBounds (getLocalBounds());
 
     area = area.reduced (m);
 
@@ -984,4 +1106,128 @@ void ChanticleerEditor::resized()
         swingDown.setBounds (titleRow.removeFromRight (40));
         stepGrid->setBounds (stepsPanel.reduced (m, 0).withTrimmedTop (keyH + 8).withTrimmedBottom (m - 4));
     }
+}
+
+//==============================================================================
+// Songs
+void ChanticleerEditor::showMessage (const juce::String& title, const juce::String& text)
+{
+    juce::AlertWindow::showAsync (juce::MessageBoxOptions().withTitle (title).withMessage (text).withButton ("OK"), nullptr);
+}
+
+void ChanticleerEditor::confirmDiscard (std::function<void()> then)
+{
+    if (! processor.hasUnsavedChanges())
+    {
+        then();
+        return;
+    }
+    juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                      .withTitle ("Changes not saved")
+                                      .withMessage ("\"" + processor.getSongName() + "\" has changes that are not saved. They will be lost.")
+                                      .withButton ("Lose changes")
+                                      .withButton ("Cancel"),
+                                  [safe = juce::Component::SafePointer<ChanticleerEditor> (this), then] (int result)
+                                  {
+                                      if (safe != nullptr && result == 1)
+                                          then();
+                                  });
+}
+
+void ChanticleerEditor::songChanged()
+{
+    songLine.clear();
+    blinkCount = 0;
+    updateTransport();
+    updateSections();
+    repaint();
+    grabKeyboardFocus();
+}
+
+void ChanticleerEditor::newSongPressed()
+{
+    confirmDiscard ([this]
+    {
+        processor.newSong();
+        songChanged();
+    });
+}
+
+void ChanticleerEditor::openSongPressed()
+{
+    confirmDiscard ([this]
+    {
+        songPicker = std::make_unique<SongPicker> (theme, processor.getSongsFolder(), [this] (juce::File file)
+        {
+            // Close the list after this click has finished, then open the song.
+            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<ChanticleerEditor> (this), file]
+            {
+                if (safe == nullptr)
+                    return;
+                safe->songPicker = nullptr;
+                if (file != juce::File())
+                    safe->openSong (file);
+                else
+                    safe->grabKeyboardFocus();
+            });
+        });
+        addAndMakeVisible (*songPicker);
+        songPicker->setBounds (getLocalBounds());
+    });
+}
+
+void ChanticleerEditor::openSong (const juce::File& file)
+{
+    const auto result = processor.loadSong (file);
+    if (result.failed())
+        showMessage ("Can't open \"" + file.getFileNameWithoutExtension() + "\"", result.getErrorMessage());
+    songChanged();
+}
+
+void ChanticleerEditor::saveSongPressed()
+{
+    saveDialog = std::make_unique<juce::AlertWindow> ("Save song", "Name this song.", juce::MessageBoxIconType::NoIcon);
+    saveDialog->addTextEditor ("name", processor.getSongFile() != juce::File() ? processor.getSongName() : juce::String());
+    saveDialog->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    saveDialog->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    saveDialog->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<ChanticleerEditor> (this)] (int result)
+    {
+        if (safe == nullptr || safe->saveDialog == nullptr)
+            return;
+        const auto name = juce::File::createLegalFileName (safe->saveDialog->getTextEditorContents ("name").trim());
+        juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->saveDialog = nullptr; });
+
+        if (result != 1)
+            return;
+        if (name.isEmpty())
+        {
+            safe->showMessage ("Not saved", "Give the song a name to save it.");
+            return;
+        }
+
+        const auto file = safe->processor.getSongsFolder().getChildFile (name + ChanticleerProcessor::songFileExtension);
+        if (file.existsAsFile() && file != safe->processor.getSongFile())
+        {
+            juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                              .withTitle ("Replace \"" + name + "\"?")
+                                              .withMessage ("A song with this name already exists. Saving replaces it.")
+                                              .withButton ("Replace")
+                                              .withButton ("Cancel"),
+                                          [safe, file] (int r)
+                                          {
+                                              if (safe != nullptr && r == 1)
+                                                  safe->writeSong (file);
+                                          });
+            return;
+        }
+        safe->writeSong (file);
+    }), false);
+}
+
+void ChanticleerEditor::writeSong (const juce::File& file)
+{
+    const auto result = processor.saveSong (file);
+    if (result.failed())
+        showMessage ("Not saved", result.getErrorMessage());
+    songChanged();
 }

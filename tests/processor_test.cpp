@@ -163,6 +163,76 @@ int main()
         check (snarePeak > 0.1f, "the snare still plays when the kicks are muted");
     }
 
+    // Saving (S9): a saved beat comes back exactly, in the DAW's project and as a song file.
+    {
+        ChanticleerProcessor original;
+        check (! original.hasUnsavedChanges(), "a fresh start has nothing to save");
+        original.getPattern (0).set (12, 0, { 1.0f, false });                 // intro: kick
+        original.getPattern (2).set (13, 4, { 0.5f, true });                  // chorus: soft accented snare
+        original.getPattern (chanticleer::PatternBank::fill).set (8, 15, { 0.3f, false });
+        original.getPattern (1).setLength (12);
+        original.setTempo (97.5);
+        original.setSwing (0.62);
+        check (original.hasUnsavedChanges(), "a change is noticed as not saved");
+
+        auto sameAs = [] (ChanticleerProcessor& a, ChanticleerProcessor& b)
+        {
+            for (int p = 0; p <= chanticleer::PatternBank::fill; ++p)
+            {
+                if (a.getPattern (p).getLength() != b.getPattern (p).getLength())
+                    return false;
+                for (int pad = 0; pad < chanticleer::StepPattern::numPads; ++pad)
+                    for (int s = 0; s < chanticleer::StepPattern::maxSteps; ++s)
+                    {
+                        const auto x = a.getPattern (p).get (pad, s), y = b.getPattern (p).get (pad, s);
+                        if (x.velocity != y.velocity || x.accent != y.accent)
+                            return false;
+                    }
+            }
+            return a.getTempo() == b.getTempo() && a.getSwing() == b.getSwing();
+        };
+
+        juce::MemoryBlock state;
+        original.getStateInformation (state);
+        ChanticleerProcessor restored;
+        restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+        check (sameAs (original, restored), "the saved state brings back every step, tempo and swing");
+        check (restored.hasUnsavedChanges(), "it still knows the beat was never saved as a song");
+
+        const auto folder = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("chanticleer-test-songs");
+        folder.deleteRecursively();
+        const auto file = folder.getChildFile (juce::String ("My beat") + ChanticleerProcessor::songFileExtension);
+        check (original.saveSong (file).wasOk() && ! original.hasUnsavedChanges(), "a song saves");
+        check (original.getSongName() == "My beat", "the song takes the file's name");
+
+        ChanticleerProcessor reopened;
+        check (reopened.loadSong (file).wasOk() && sameAs (original, reopened), "a saved song reopens the same");
+        check (! reopened.hasUnsavedChanges(), "a song just opened has nothing to save");
+
+        // A song from a newer Chanticleer is refused, and nothing changes.
+        auto newer = original.getSong();
+        newer.getDynamicObject()->setProperty ("formatVersion", ChanticleerProcessor::projectFormatVersion + 1);
+        newer.getDynamicObject()->setProperty ("tempo", 200.0);
+        const auto newerFile = folder.getChildFile ("From the future.chanticleer");
+        newerFile.replaceWithText (juce::JSON::toString (newer));
+        check (reopened.loadSong (newerFile).failed() && reopened.getTempo() == 97.5, "a newer song is refused and changes nothing");
+
+        const auto broken = folder.getChildFile ("Broken.chanticleer");
+        broken.replaceWithText ("{ not a song");
+        check (reopened.loadSong (broken).failed() && reopened.getSongName() == "My beat", "a damaged file is refused");
+
+        // An older song without a fill still opens.
+        auto older = original.getSong();
+        older.getDynamicObject()->removeProperty ("fill");
+        check (reopened.setSong (older).wasOk() && reopened.getPattern (chanticleer::PatternBank::fill).get (8, 15).velocity == 0.0f,
+               "a song with parts missing still opens");
+
+        reopened.newSong();
+        check (reopened.getPattern (0).get (12, 0).velocity == 0.0f && reopened.getTempo() == 120.0 && reopened.getSongName() == "New song",
+               "New starts an empty song");
+        folder.deleteRecursively();
+    }
+
     // Typing a tempo or swing and pressing Enter keeps the typed value.
     {
         juce::ScopedJuceInitialiser_GUI gui;
