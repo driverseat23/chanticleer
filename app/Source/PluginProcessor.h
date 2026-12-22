@@ -6,6 +6,7 @@
 #include "chanticleer/DrumKit.h"
 #include "chanticleer/DrumVoices.h"
 #include "chanticleer/PadLayout.h"
+#include "chanticleer/PlayEffects.h"
 #include "chanticleer/StepSequencer.h"
 #include "chanticleer/TriggerQueue.h"
 
@@ -32,7 +33,7 @@ public:
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    double getTailLengthSeconds() const override { return 3.0; } // the reverb's tail
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -85,6 +86,9 @@ public:
     {
         return (mutedGroups.load() & (1u << static_cast<unsigned> (group))) != 0;
     }
+
+    // Effects pad (L4): space and grit, 0 to 1 each; both 0 when the finger lifts.
+    chanticleer::PlayEffects& getEffects() noexcept { return effects; }
     void setPlaying (bool shouldPlay) noexcept { playing.store (shouldPlay); }
     bool isPlaying() const noexcept { return playing.load(); }
     void setTempo (double bpm) noexcept { tempo.store (juce::jlimit (40.0, 240.0, bpm)); }
@@ -116,6 +120,9 @@ private:
     std::atomic<double> tempo { 120.0 }, swing { 0.5 };
     std::atomic<int> playingStep { -1 };
     bool wasPlaying = false; // audio thread only
+
+    chanticleer::PlayEffects effects;
+    std::vector<float> clickScratch, rightScratch; // sized in prepareToPlay
 
     chanticleer::ClickGenerator click;
     std::atomic<bool> clickRunning { false };

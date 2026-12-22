@@ -31,5 +31,12 @@ if(MSVC)
 endif()
 add_test(NAME step_timing COMMAND chanticleer_step_tests)
 
+add_executable(chanticleer_effects_tests effects_test.cpp)
+target_link_libraries(chanticleer_effects_tests PRIVATE chanticleer_core)
+if(MSVC)
+    target_compile_options(chanticleer_effects_tests PRIVATE /W4 /permissive-)
+endif()
+add_test(NAME effects COMMAND chanticleer_effects_tests)
+
 add_test(NAME click_timing COMMAND chanticleer_core_tests)
 add_test(NAME processor COMMAND chanticleer_processor_tests)

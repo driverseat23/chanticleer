@@ -38,8 +38,12 @@ bool ChanticleerProcessor::isBusesLayoutSupported (const BusesLayout& layouts) c
     return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
 }
 
-void ChanticleerProcessor::prepareToPlay (double sampleRate, int)
+void ChanticleerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    const auto scratchSize = static_cast<size_t> (std::max (8192, samplesPerBlock * 2));
+    clickScratch.assign (scratchSize, 0.0f);
+    rightScratch.assign (scratchSize, 0.0f);
+    effects.prepare (sampleRate, samplesPerBlock);
     // Audio is stopped while this runs, so everything can be reset safely.
     voices.setKit (kit.get(), sampleRate);
     sequencer.prepare (sampleRate);
@@ -129,6 +133,24 @@ void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     renderUpTo (numSamples);
     midi.clear();
 
+    // Effects pad on the drums (not on the metronome), which makes them stereo.
+    // Hosts keep to the block size they announced; if one ever sends more, that
+    // block plays dry rather than allocating memory here.
+    const bool fits = static_cast<size_t> (numSamples) <= clickScratch.size();
+    const bool stereo = buffer.getNumChannels() > 1;
+    float* right = stereo ? buffer.getWritePointer (1) : rightScratch.data();
+    if (fits)
+        effects.process (out, out, right, numSamples);
+    else if (stereo)
+        buffer.copyFrom (1, 0, buffer, 0, 0, numSamples);
+
+    float* clickOut = out;
+    if (fits)
+    {
+        clickOut = clickScratch.data();
+        std::fill (clickOut, clickOut + numSamples, 0.0f);
+    }
+
     // Metronome: on the pattern's beats while playing, free-running when stopped.
     const bool clickOn = clickRunning.load();
     if (isPlayingNow)
@@ -137,19 +159,19 @@ void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         for (int b = 0; b < numBeats; ++b)
         {
             const auto& beat = beats[static_cast<size_t> (b)];
-            click.render (out + at, beat.offset - at);
+            click.render (clickOut + at, beat.offset - at);
             at = beat.offset;
             if (clickOn)
                 click.trigger (beat.firstOfBar);
         }
-        click.render (out + at, numSamples - at);
+        click.render (clickOut + at, numSamples - at);
         wasRunning = false;
     }
     else if (clickOn)
     {
         if (! wasRunning)
             click.reset(); // restart on beat 1 when switched on
-        click.process (out, numSamples);
+        click.process (clickOut, numSamples);
         wasRunning = true;
     }
     else
@@ -157,7 +179,22 @@ void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         wasRunning = false;
     }
 
-    for (int ch = 1; ch < buffer.getNumChannels(); ++ch)
+    if (fits)
+    {
+        for (int i = 0; i < numSamples; ++i)
+        {
+            if (! stereo)
+                out[i] = 0.5f * (out[i] + right[i]);
+            out[i] += clickOut[i];
+            if (stereo)
+                right[i] += clickOut[i];
+        }
+    }
+    else if (stereo)
+    {
+        buffer.copyFrom (1, 0, buffer, 0, 0, numSamples); // the click went into channel 0
+    }
+    for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
         buffer.copyFrom (ch, 0, buffer, 0, 0, numSamples);
 }
 
