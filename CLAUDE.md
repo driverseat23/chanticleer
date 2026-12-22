@@ -45,6 +45,9 @@ long-press instead of right-click and nothing that depends on hovering. Three mo
 share one project: Junior (for a 7-year-old: no reading needed, nothing can be
 deleted, volume cap), Play (live) and Studio (full control). English only.
 
+Visual design rules: @design/DESIGN.md
+Component guidelines are in design/components/ and HTML mockups in design/mockups/. Read the relevant ones before building UI.
+
 ## How to work with the owner
 
 - The owner is a musician with close to zero coding experience. Explain what you did
