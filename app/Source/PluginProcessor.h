@@ -54,7 +54,37 @@ public:
     void playPad (int pad, float velocity) noexcept { padHits.push ({ pad, velocity }); }
 
     // Step patterns (v0.1 step 4). Pattern pads are the 16 slots of PadLayout.h.
-    chanticleer::StepPattern& getPattern() noexcept { return pattern; }
+    // The pattern shown in the window: one of the sections or the fill (v0.1 step 5).
+    chanticleer::StepPattern& getPattern() noexcept { return getPattern (shownPattern.load()); }
+    chanticleer::StepPattern& getPattern (int index) noexcept
+    {
+        return bank.patterns[static_cast<size_t> (juce::jlimit (0, chanticleer::PatternBank::fill, index))];
+    }
+    int getShownPattern() const noexcept { return shownPattern.load(); }
+    void showPattern (int index) noexcept { shownPattern.store (juce::jlimit (0, chanticleer::PatternBank::fill, index)); }
+
+    // Sections (L2): the tapped section starts on the next bar line (at once when stopped).
+    void queueSection (int section) noexcept
+    {
+        bank.queuedSection.store (juce::jlimit (0, chanticleer::PatternBank::numSections - 1, section));
+        showPattern (section);
+    }
+    int getQueuedSection() const noexcept { return bank.queuedSection.load(); }
+    int getPlayingSection() const noexcept { return playingSection.load(); } // -1 when stopped
+    void setFillHeld (bool held) noexcept { bank.fillHeld.store (held); }
+    bool isFillHeld() const noexcept { return bank.fillHeld.load(); }
+    bool isFillPlaying() const noexcept { return fillPlaying.load(); }
+
+    // Mutes (L5): one per drum group; a muted group's pattern steps stay silent.
+    void setGroupMuted (chanticleer::DrumFamily group, bool muted) noexcept
+    {
+        const auto bit = static_cast<unsigned> (1u << static_cast<unsigned> (group));
+        if (muted) mutedGroups.fetch_or (bit); else mutedGroups.fetch_and (~bit);
+    }
+    bool isGroupMuted (chanticleer::DrumFamily group) const noexcept
+    {
+        return (mutedGroups.load() & (1u << static_cast<unsigned> (group))) != 0;
+    }
     void setPlaying (bool shouldPlay) noexcept { playing.store (shouldPlay); }
     bool isPlaying() const noexcept { return playing.load(); }
     void setTempo (double bpm) noexcept { tempo.store (juce::jlimit (40.0, 240.0, bpm)); }
@@ -75,7 +105,10 @@ private:
 
     int kitPadForSlot[chanticleer::StepPattern::numPads];
 
-    chanticleer::StepPattern pattern;
+    chanticleer::PatternBank bank;
+    std::atomic<int> shownPattern { 0 }, playingSection { -1 };
+    std::atomic<bool> fillPlaying { false };
+    std::atomic<unsigned> mutedGroups { 0 };
     chanticleer::StepSequencer sequencer;
     std::array<chanticleer::StepSequencer::Event, chanticleer::StepSequencer::maxEventsPerBlock> stepEvents {};
     std::array<chanticleer::StepSequencer::Beat, 64> beats {};

@@ -2,6 +2,7 @@
 // whatever the block size, with swing, tempo changes and hours of playing.
 
 #include "chanticleer/StepSequencer.h"
+#include "chanticleer/TapTempo.h"
 
 #include <cmath>
 #include <cstdio>
@@ -31,7 +32,8 @@ struct Hit
 
 // Plays the pattern for totalSamples in blocks of blockSize and returns every hit
 // with its absolute sample position.
-std::vector<Hit> run (StepSequencer& seq, const StepPattern& pattern, long long totalSamples, int blockSize,
+template <typename Source> // a StepPattern or a PatternBank
+std::vector<Hit> run (StepSequencer& seq, const Source& pattern, long long totalSamples, int blockSize,
                       std::vector<long long>* beatSamples = nullptr)
 {
     std::vector<Hit> hits;
@@ -176,6 +178,59 @@ int main()
         seq.setTempo (120.0);
         const auto hits = run (seq, p, 6000LL * 36, 1000);
         check (hits.size() == 3 && hits[1].sample == 6000LL * 12, "a shorter pattern loops at its own length");
+    }
+
+    // Sections (L2): a queued section starts on the next bar line; Fill plays while
+    // held, from the next step, and the section comes back on the bar line after.
+    {
+        PatternBank bank;
+        bank.patterns[0].set (0, 0, { 1.0f, false }); // Intro: pad 0 on beat 1
+        bank.patterns[1].set (1, 0, { 1.0f, false }); // Verse: pad 1 on beat 1
+        for (int step = 0; step < 16; ++step)
+            bank.patterns[PatternBank::fill].set (2, step, { 1.0f, false }); // Fill: pad 2 on every step
+
+        StepSequencer seq;
+        seq.prepare (48000.0);
+        seq.setTempo (120.0); // 6000 samples a step, 96000 a bar
+        const long long bar = 96000;
+
+        auto hits = run (seq, bank, 50000, 512);
+        check (hits.size() == 1 && hits[0].pad == 0 && seq.getPlayingSection() == 0, "Play starts the first section");
+
+        bank.queuedSection = 1; // tapped half-way through bar 1
+        hits = run (seq, bank, bar * 2 - 50000, 512);
+        check (hits.size() == 1 && hits[0].pad == 1 && hits[0].sample == bar - 50000 && seq.getPlayingSection() == 1,
+               "a tapped section starts exactly on the next bar line");
+
+        // Bar 3: hold Fill just before step 5, let go just before step 9.
+        hits = run (seq, bank, 4 * 6000 - 100, 512);
+        bank.fillHeld = true;
+        auto fill = run (seq, bank, 4 * 6000, 512);
+        const bool fillWasPlaying = seq.isFillPlaying();
+        bank.fillHeld = false;
+        auto rest = run (seq, bank, bar - 8 * 6000 + 100 + 6000, 512);
+        check (hits.size() == 1 && hits[0].pad == 1, "the section plays before Fill is held");
+        check (fill.size() == 4 && fill[0].pad == 2 && fill[0].sample == 100 && fillWasPlaying, "Fill plays from the next step while held");
+        bool fillToBarEnd = rest.size() == 9;
+        for (size_t i = 0; i + 1 < rest.size(); ++i)
+            fillToBarEnd = fillToBarEnd && rest[i].pad == 2;
+        check (fillToBarEnd && rest.back().pad == 1, "after letting go, the fill ends the bar and the section comes back");
+        check (! seq.isFillPlaying(), "the fill is over on the next bar line");
+    }
+
+    // Tap tempo (L3): steady taps give their tempo; a long pause starts over.
+    {
+        TapTempo tap;
+        check (tap.tap (10.0) == 0.0, "one tap is not a tempo yet");
+        check (std::abs (tap.tap (10.5) - 120.0) < 1e-9, "two taps half a second apart are 120 BPM");
+        tap.tap (11.0);
+        tap.tap (11.52); // one late tap
+        const double steady = tap.tap (12.0);
+        check (steady > 118.0 && steady < 122.0, "one uneven tap barely moves the tempo");
+        check (tap.tap (20.0) == 0.0, "after a long pause, tapping starts over");
+        check (std::abs (tap.tap (20.75) - 80.0) < 1e-9, "the new tempo is taken from the new taps");
+        tap.tap (30.0);
+        check (tap.tap (30.1) == 240.0, "very fast taps stop at 240 BPM");
     }
 
     if (failures == 0)

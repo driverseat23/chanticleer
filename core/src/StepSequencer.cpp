@@ -58,6 +58,8 @@ void StepSequencer::reset() noexcept
     anchorTempo = tempo;
     nextStep = 0;
     currentStep = 0;
+    sectionStart = 0;
+    fillActive = false;
 }
 
 float StepSequencer::accentedVelocity (Step s) noexcept
@@ -76,6 +78,18 @@ double StepSequencer::stepTime (std::int64_t step) const noexcept
 int StepSequencer::process (const StepPattern& pattern, int numSamples,
                             Event* events, Beat* beats, int& numBeats, int maxBeats) noexcept
 {
+    return run (&pattern, nullptr, numSamples, events, beats, numBeats, maxBeats);
+}
+
+int StepSequencer::process (const PatternBank& bank, int numSamples,
+                            Event* events, Beat* beats, int& numBeats, int maxBeats) noexcept
+{
+    return run (nullptr, &bank, numSamples, events, beats, numBeats, maxBeats);
+}
+
+int StepSequencer::run (const StepPattern* single, const PatternBank* bank, int numSamples,
+                        Event* events, Beat* beats, int& numBeats, int maxBeats) noexcept
+{
     numBeats = 0;
     if (numSamples <= 0)
         return 0;
@@ -91,7 +105,7 @@ int StepSequencer::process (const StepPattern& pattern, int numSamples,
 
     const double samplesPerStep = getSamplesPerStep();
     const std::int64_t blockEnd = sampleCount + numSamples;
-    const int length = pattern.getLength();
+    constexpr int stepsPerBar = stepsPerBeat * 4;
     int count = 0;
 
     for (;;)
@@ -102,14 +116,37 @@ int StepSequencer::process (const StepPattern& pattern, int numSamples,
             break;
 
         const int offset = static_cast<int> (std::max<std::int64_t> (0, eventSample - sampleCount));
-        const int stepInPattern = static_cast<int> (nextStep % length);
+        const bool barLine = nextStep % stepsPerBar == 0;
+
+        const StepPattern* pattern = single;
+        if (bank != nullptr)
+        {
+            const bool fillHeld = bank->fillHeld.load (std::memory_order_relaxed);
+            if (barLine)
+            {
+                const int queued = std::clamp (bank->queuedSection.load (std::memory_order_relaxed), 0, PatternBank::numSections - 1);
+                if (queued != playingSection || nextStep == 0)
+                {
+                    playingSection = queued;
+                    sectionStart = nextStep;
+                }
+                if (! fillHeld)
+                    fillActive = false;
+            }
+            if (fillHeld)
+                fillActive = true;
+
+            pattern = &bank->patterns[static_cast<size_t> (fillActive ? PatternBank::fill : playingSection)];
+        }
+
+        const int stepInPattern = static_cast<int> ((nextStep - sectionStart) % pattern->getLength());
 
         if (nextStep % stepsPerBeat == 0 && numBeats < maxBeats)
-            beats[numBeats++] = { offset, nextStep % (stepsPerBeat * 4) == 0 };
+            beats[numBeats++] = { offset, barLine };
 
         for (int pad = 0; pad < StepPattern::numPads && count < maxEventsPerBlock; ++pad)
         {
-            const auto s = pattern.get (pad, stepInPattern);
+            const auto s = pattern->get (pad, stepInPattern);
             if (s.isOn())
                 events[count++] = { offset, pad, accentedVelocity (s) };
         }

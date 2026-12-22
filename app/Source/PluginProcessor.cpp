@@ -75,8 +75,11 @@ void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
     int numSteps = 0, numBeats = 0;
     if (isPlayingNow)
-        numSteps = sequencer.process (pattern, numSamples, stepEvents.data(), beats.data(), numBeats, static_cast<int> (beats.size()));
+        numSteps = sequencer.process (bank, numSamples, stepEvents.data(), beats.data(), numBeats, static_cast<int> (beats.size()));
     playingStep.store (isPlayingNow ? sequencer.getCurrentStep() : -1);
+    playingSection.store (isPlayingNow ? sequencer.getPlayingSection() : -1);
+    fillPlaying.store (isPlayingNow && sequencer.isFillPlaying());
+    const auto muted = mutedGroups.load();
 
     // Taps from the window play at the start of this block.
     chanticleer::PadHit hit;
@@ -109,6 +112,9 @@ void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         if (stepAt <= midiAt)
         {
             const auto& e = stepEvents[static_cast<size_t> (stepIndex++)];
+            const auto family = static_cast<unsigned> (chanticleer::padSlots[static_cast<size_t> (e.pad)].family);
+            if ((muted & (1u << family)) != 0)
+                continue;
             renderUpTo (e.offset);
             voices.trigger (kitPadForSlot[e.pad], e.velocity);
         }

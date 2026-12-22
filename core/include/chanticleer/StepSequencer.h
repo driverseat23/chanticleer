@@ -41,6 +41,18 @@ private:
     std::atomic<int> length { 16 };
 };
 
+// The patterns of a song's sections and the fill, for live play (L2). The window
+// picks the section to play next and holds Fill; the audio thread follows.
+struct PatternBank
+{
+    static constexpr int numSections = 5; // Intro, Verse, Chorus, Bridge, Outro
+    static constexpr int fill = numSections; // index of the fill pattern
+
+    std::array<StepPattern, numSections + 1> patterns;
+    std::atomic<int> queuedSection { 0 }; // switches in on the next bar
+    std::atomic<bool> fillHeld { false };
+};
+
 class StepSequencer
 {
 public:
@@ -75,6 +87,15 @@ public:
     int process (const StepPattern& pattern, int numSamples,
                  Event* events, Beat* beats, int& numBeats, int maxBeats) noexcept;
 
+    // The same, playing a bank: a queued section starts on the next bar line, and
+    // while Fill is held the fill pattern plays in its place from the next step.
+    // After Fill is let go, the section comes back on the next bar line.
+    int process (const PatternBank& bank, int numSamples,
+                 Event* events, Beat* beats, int& numBeats, int maxBeats) noexcept;
+
+    int getPlayingSection() const noexcept { return playingSection; }
+    bool isFillPlaying() const noexcept { return fillActive; }
+
     // The step that is sounding now (0-based), for the window's play light.
     int getCurrentStep() const noexcept { return currentStep; }
 
@@ -85,6 +106,8 @@ public:
 
 private:
     double stepTime (std::int64_t step) const noexcept; // in steps, swing applied
+    int run (const StepPattern* single, const PatternBank* bank, int numSamples,
+             Event* events, Beat* beats, int& numBeats, int maxBeats) noexcept;
 
     double sampleRate = 48000.0;
     double tempo = 120.0;
@@ -95,6 +118,9 @@ private:
     double anchorTempo = 120.0;
     std::int64_t nextStep = 0;   // the next step to play
     int currentStep = 0;
+    int playingSection = 0;
+    std::int64_t sectionStart = 0; // the step where the playing section began
+    bool fillActive = false;
 };
 
 } // namespace chanticleer

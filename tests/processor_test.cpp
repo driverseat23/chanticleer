@@ -142,6 +142,27 @@ int main()
         check (buffer.getMagnitude (0, 0, 480) > 0.3f && processor.getPlayingStep() == 4, "the kick plays on its step");
     }
 
+    // Mutes (L5): a muted group's steps stay silent; the others still play.
+    {
+        ChanticleerProcessor processor;
+        processor.prepareToPlay (48000.0, 480);
+        juce::AudioBuffer<float> buffer (2, 480);
+        processor.getPattern().set (12, 0, { 1.0f, false }); // kick on step 1
+        processor.getPattern().set (13, 4, { 1.0f, false }); // snare on step 5
+        processor.setTempo (120.0);
+        processor.setGroupMuted (chanticleer::DrumFamily::kicksAndToms, true);
+        processor.setPlaying (true);
+
+        float kickPeak = 0.0f, snarePeak = 0.0f;
+        for (int block = 0; block < 100; ++block) // 2 steps' worth of blocks each 12.5
+        {
+            processor.processBlock (buffer, midi);
+            (block < 50 ? kickPeak : snarePeak) = std::max (block < 50 ? kickPeak : snarePeak, buffer.getMagnitude (0, 0, 480));
+        }
+        check (kickPeak == 0.0f, "a muted kick stays silent");
+        check (snarePeak > 0.1f, "the snare still plays when the kicks are muted");
+    }
+
     // Typing a tempo or swing and pressing Enter keeps the typed value.
     {
         juce::ScopedJuceInitialiser_GUI gui;
