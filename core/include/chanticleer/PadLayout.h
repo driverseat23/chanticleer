@@ -9,7 +9,10 @@
 namespace chanticleer
 {
 
-enum class DrumFamily { kicksAndToms, snaresAndClaps, hatsAndCymbals, percussion };
+// The drum groups: they set a pad's colour (the design system's inst-* colours,
+// shared with Henhouse) and which Play mode mute key silences it (L5).
+enum class DrumFamily { kick, snare, cymbal, percussion };
+inline constexpr int numDrumFamilies = 4;
 
 struct PadSlot
 {
@@ -21,22 +24,22 @@ struct PadSlot
 };
 
 inline constexpr std::array<PadSlot, 16> padSlots { {
-    { "crash",      "Crash",      DrumFamily::hatsAndCymbals, '1', 49 },
-    { "ride",       "Ride",       DrumFamily::hatsAndCymbals, '2', 51 },
+    { "crash",      "Crash",      DrumFamily::cymbal,         '1', 49 },
+    { "ride",       "Ride",       DrumFamily::cymbal,         '2', 51 },
     { "tambourine", "Tambourine", DrumFamily::percussion,     '3', 54 },
     { "shaker",     "Shaker",     DrumFamily::percussion,     '4', 70 },
-    { "tom-1",      "Tom 1",      DrumFamily::kicksAndToms,   'Q', 48 },
-    { "tom-2",      "Tom 2",      DrumFamily::kicksAndToms,   'W', 47 },
-    { "tom-3",      "Tom 3",      DrumFamily::kicksAndToms,   'E', 45 },
-    { "tom-floor",  "Floor tom",  DrumFamily::kicksAndToms,   'R', 41 },
-    { "hat-closed", "Closed hat", DrumFamily::hatsAndCymbals, 'A', 42 },
-    { "hat-open",   "Open hat",   DrumFamily::hatsAndCymbals, 'S', 46 },
-    { "hat-pedal",  "Pedal hat",  DrumFamily::hatsAndCymbals, 'D', 44 },
+    { "tom-1",      "Tom 1",      DrumFamily::percussion,     'Q', 48 },
+    { "tom-2",      "Tom 2",      DrumFamily::percussion,     'W', 47 },
+    { "tom-3",      "Tom 3",      DrumFamily::percussion,     'E', 45 },
+    { "tom-floor",  "Floor tom",  DrumFamily::percussion,     'R', 41 },
+    { "hat-closed", "Closed hat", DrumFamily::cymbal,         'A', 42 },
+    { "hat-open",   "Open hat",   DrumFamily::cymbal,         'S', 46 },
+    { "hat-pedal",  "Pedal hat",  DrumFamily::cymbal,         'D', 44 },
     { "perc",       "Perc",       DrumFamily::percussion,     'F', 56 },
-    { "kick",       "Kick",       DrumFamily::kicksAndToms,   'Z', 36 },
-    { "snare",      "Snare",      DrumFamily::snaresAndClaps, 'X', 38 },
-    { "rim",        "Rim",        DrumFamily::snaresAndClaps, 'C', 37 },
-    { "clap",       "Clap",       DrumFamily::snaresAndClaps, 'V', 39 },
+    { "kick",       "Kick",       DrumFamily::kick,           'Z', 36 },
+    { "snare",      "Snare",      DrumFamily::snare,          'X', 38 },
+    { "rim",        "Rim",        DrumFamily::snare,          'C', 37 },
+    { "clap",       "Clap",       DrumFamily::snare,          'V', 39 },
 } };
 
 } // namespace chanticleer

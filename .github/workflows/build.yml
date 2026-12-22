@@ -26,6 +26,8 @@ jobs:
     steps:
       - name: Get the code
         uses: actions/checkout@v7
+        with:
+          submodules: true  # design/: the shared design system
 
       - name: Set up the build (downloads JUCE 8)
         run: cmake --preset vs2026

@@ -150,7 +150,7 @@ int main()
         processor.getPattern().set (12, 0, { 1.0f, false }); // kick on step 1
         processor.getPattern().set (13, 4, { 1.0f, false }); // snare on step 5
         processor.setTempo (120.0);
-        processor.setGroupMuted (chanticleer::DrumFamily::kicksAndToms, true);
+        processor.setGroupMuted (chanticleer::DrumFamily::kick, true);
         processor.setPlaying (true);
 
         float kickPeak = 0.0f, snarePeak = 0.0f;

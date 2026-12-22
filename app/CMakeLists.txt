@@ -22,6 +22,7 @@ target_sources(Chanticleer PRIVATE
     Source/PluginEditor.cpp
     Source/StandaloneApp.cpp
     Source/KitLoader.cpp
+    Source/Theme.cpp
 )
 
 # Factory kits are rendered from recipes/ while building (rule 2: no audio in Git)
@@ -70,6 +71,29 @@ juce_add_binary_data(ChanticleerFactoryKits
     SOURCES ${kit_files})
 set_target_properties(ChanticleerFactoryKits PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 
+# The shared design system (design/, a git submodule): colours and sizes from its
+# tokens.json, and its fonts (SIL Open Font License) and marks packed into the
+# .exe so it stays portable.
+set(design_dir "${PROJECT_SOURCE_DIR}/design")
+if(NOT EXISTS "${design_dir}/tokens.json")
+    message(FATAL_ERROR "design/ is empty. Run: git submodule update --init")
+endif()
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/DesignTokens.cmake")
+generate_design_tokens("${design_dir}/tokens.json" "${CMAKE_CURRENT_BINARY_DIR}/generated/DesignTokens.h")
+target_include_directories(Chanticleer PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+
+juce_add_binary_data(ChanticleerDesignAssets
+    HEADER_NAME DesignAssets.h
+    NAMESPACE DesignAssets
+    SOURCES
+        "${design_dir}/fonts/BarlowCondensed-SemiBold.ttf"
+        "${design_dir}/fonts/BarlowCondensed-Bold.ttf"
+        "${design_dir}/fonts/Barlow-Regular.ttf"
+        "${design_dir}/fonts/ShareTechMono-Regular.ttf"
+        "${design_dir}/assets/Logos/chanticleer-mark.svg"
+        "${design_dir}/assets/Logos/chanticleer-mark-on-dark.svg")
+set_target_properties(ChanticleerDesignAssets PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
+
 target_compile_definitions(Chanticleer PUBLIC
     # Offline only (rule 1): leave out JUCE's web browser and its curl network code.
     JUCE_WEB_BROWSER=0
@@ -84,6 +108,7 @@ target_link_libraries(Chanticleer
     PRIVATE
         chanticleer_core
         ChanticleerFactoryKits
+        ChanticleerDesignAssets
         juce::juce_audio_utils
     PUBLIC
         juce::juce_recommended_config_flags

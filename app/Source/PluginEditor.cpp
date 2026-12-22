@@ -1,91 +1,121 @@
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
 
-#include "chanticleer/PadLayout.h"
-
 #include <algorithm>
 #include <functional>
 #include <vector>
 
 using chanticleer::DrumFamily;
+using chanticleer::PatternBank;
+using C = design::Colour;
 
 namespace
 {
-const juce::Colour background (0xff111317);
-const juce::Colour topBar (0xff171a1f);
-const juce::Colour panel (0xff1b1e24);
-const juce::Colour control (0xff1f232a);
-const juce::Colour line (0xff2a2f38);
-const juce::Colour text (0xffeef0f3);
-const juce::Colour mutedText (0xffa4adba);
+constexpr const char* sectionNames[PatternBank::numSections] = { "Intro", "Verse", "Chorus", "Bridge", "Outro" };
+constexpr const char* muteNames[chanticleer::numDrumFamilies] = { "Kick", "Snare", "Hats", "Perc" };
 
-// Drum family colours, the same in every mode (U4).
-juce::Colour familyColour (DrumFamily f)
+// The design system's instrument colours, the same in both themes and in Henhouse.
+C instrumentColour (DrumFamily f)
 {
     switch (f)
     {
-        case DrumFamily::kicksAndToms:   return juce::Colour (0xffe8743b);
-        case DrumFamily::snaresAndClaps: return juce::Colour (0xff4f8ff7);
-        case DrumFamily::hatsAndCymbals: return juce::Colour (0xffe9c46a);
-        case DrumFamily::percussion:     return juce::Colour (0xff39c0a8);
+        case DrumFamily::kick:       return C::inst_kick;
+        case DrumFamily::snare:      return C::inst_snare;
+        case DrumFamily::cymbal:     return C::inst_cymbal;
+        case DrumFamily::percussion: return C::inst_perc;
     }
-    return text;
+    return C::inst_fx;
 }
 
-// The family icon from the sketch, drawn in a 40 x 40 box, so colour is never the only cue.
-juce::Path familyIcon (DrumFamily f)
+void keyOnly (juce::Component& c)
 {
-    juce::Path p;
-    switch (f)
-    {
-        case DrumFamily::kicksAndToms:
-            p.addEllipse (5.0f, 5.0f, 30.0f, 30.0f);
-            p.addEllipse (14.0f, 14.0f, 12.0f, 12.0f);
-            break;
-        case DrumFamily::snaresAndClaps:
-            p.addEllipse (6.0f, 8.0f, 28.0f, 10.0f);
-            p.startNewSubPath (6.0f, 13.0f);
-            p.lineTo (6.0f, 26.0f);
-            p.quadraticTo (20.0f, 36.0f, 34.0f, 26.0f);
-            p.lineTo (34.0f, 13.0f);
-            break;
-        case DrumFamily::hatsAndCymbals:
-            p.startNewSubPath (4.0f, 18.0f);
-            p.quadraticTo (20.0f, 9.0f, 36.0f, 18.0f);
-            p.startNewSubPath (20.0f, 12.0f);
-            p.lineTo (20.0f, 36.0f);
-            break;
-        case DrumFamily::percussion:
-            p.addRoundedRectangle (13.0f, 6.0f, 14.0f, 22.0f, 7.0f);
-            p.startNewSubPath (20.0f, 28.0f);
-            p.lineTo (20.0f, 36.0f);
-            break;
-    }
-    return p;
+    // Keys never take the keyboard focus, so Space and the pad keys keep working.
+    c.setWantsKeyboardFocus (false);
+    c.setMouseClickGrabsKeyboardFocus (false);
 }
 
-void styleButton (juce::TextButton& b)
+juce::String upper (std::string_view s) { return juce::String (std::string (s)).toUpperCase(); }
+
+// Short pad labels that fit a pad at any window size, as in the design mockup.
+juce::String padLabel (const chanticleer::PadSlot& slot)
 {
-    b.setColour (juce::TextButton::buttonColourId, control);
-    b.setColour (juce::TextButton::textColourOffId, text);
-    b.setWantsKeyboardFocus (false);
-    b.setMouseClickGrabsKeyboardFocus (false);
+    const juce::String id (std::string (slot.id));
+    if (id == "hat-closed") return "CL HAT";
+    if (id == "hat-open")   return "OP HAT";
+    if (id == "hat-pedal")  return "PD HAT";
+    if (id == "tambourine") return "TAMB";
+    if (id == "tom-floor")  return "FL TOM";
+    return upper (slot.displayName);
 }
+
+// A recessed area: fill plus the well-inset shadow along its top edge.
+void drawWell (juce::Graphics& g, const Theme& theme, juce::Rectangle<float> r, juce::Colour fill, float radius)
+{
+    g.setColour (fill);
+    g.fillRoundedRectangle (r, radius);
+    juce::Graphics::ScopedSaveState s (g);
+    g.reduceClipRegion (r.withHeight (2.0f).toNearestInt());
+    g.setColour (theme.wellShade());
+    g.fillRoundedRectangle (r, radius);
+}
+
+// A display: bezel frame, lcd fill, recessed.
+void drawLcd (juce::Graphics& g, const Theme& theme, juce::Rectangle<float> r)
+{
+    g.setColour (theme (C::bezel));
+    g.fillRoundedRectangle (r, static_cast<float> (design::radius_sm));
+    drawWell (g, theme, r.reduced (2.0f), theme (C::lcd), static_cast<float> (design::radius_sm) - 1.0f);
+}
+
+void drawPanel (juce::Graphics& g, const Theme& theme, juce::Rectangle<int> r, const juce::String& title)
+{
+    g.setColour (theme (C::panel));
+    g.fillRoundedRectangle (r.toFloat(), static_cast<float> (design::radius_lg));
+    g.setColour (theme (C::line));
+    g.drawRoundedRectangle (r.toFloat().reduced (0.5f), static_cast<float> (design::radius_lg), 1.0f);
+    g.setColour (theme (C::ink_muted));
+    g.setFont (Theme::silkscreen());
+    g.drawText (title.toUpperCase(), r.reduced (design::space_4, 0).withTop (r.getY() + 12).withHeight (16),
+                juce::Justification::centredLeft);
+}
+
+constexpr int panelTitle = 36; // room for a panel's silkscreened title
 } // namespace
 
 //==============================================================================
-// One pad. It sounds on finger-down (U1); each finger is its own mouse source,
-// so several pads can be hit at once. Higher on the pad is louder (U2).
+// A key that acts while held (HOLD FILL), unlike a TextButton which acts on release.
+class ChanticleerEditor::HoldKey final : public juce::TextButton
+{
+public:
+    std::function<void (bool)> onHold;
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        juce::TextButton::mouseDown (e);
+        if (onHold)
+            onHold (true);
+    }
+
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        juce::TextButton::mouseUp (e);
+        if (onHold)
+            onHold (false);
+    }
+};
+
+//==============================================================================
+// One pad (Pad.md). It sounds on finger-down (U1); each finger is its own mouse
+// source, so several pads can be hit at once. Higher on the pad is louder (U2).
 class ChanticleerEditor::TapPad final : public juce::Component, private juce::Timer
 {
 public:
-    TapPad (ChanticleerProcessor& p, const chanticleer::PadSlot& s, int kitIndex)
-        : processor (p), slot (s), kitPad (kitIndex), colour (familyColour (s.family)), icon (familyIcon (s.family))
+    TapPad (ChanticleerProcessor& p, const Theme& t, const chanticleer::PadSlot& s, int kitIndex)
+        : processor (p), theme (t), slot (s), kitPad (kitIndex)
     {
         setTitle (juce::String (std::string (slot.displayName)));
         setDescription (kitPad >= 0 ? "Drum pad" : "Empty pad: this kit has no sound here");
-        setWantsKeyboardFocus (false);
-        setMouseClickGrabsKeyboardFocus (false);
+        keyOnly (*this);
     }
 
     bool hasSound() const noexcept { return kitPad >= 0; }
@@ -95,9 +125,9 @@ public:
         if (! hasSound())
             return;
         processor.playPad (kitPad, velocity);
-        flash = 1.0f;
+        lit = 6; // frames at 30 Hz
         repaint();
-        startTimerHz (60);
+        startTimerHz (30);
     }
 
     void mouseDown (const juce::MouseEvent& e) override
@@ -108,64 +138,71 @@ public:
 
     void paint (juce::Graphics& g) override
     {
-        const auto r = getLocalBounds().toFloat().reduced (1.5f);
-        const float alpha = hasSound() ? 1.0f : 0.35f;
+        auto r = getLocalBounds().toFloat().reduced (2.0f);
+        const float radius = static_cast<float> (design::radius_md);
+        const float alpha = hasSound() ? 1.0f : 0.4f;
 
-        g.setColour (flash > 0.0f ? colour.withAlpha (0.16f + 0.84f * flash) : colour.withAlpha (0.16f * alpha));
-        g.fillRoundedRectangle (r, 16.0f);
-        g.setColour (colour.withAlpha (alpha));
-        g.drawRoundedRectangle (r, 16.0f, 2.0f);
+        g.setColour (theme (instrumentColour (slot.family)).withMultipliedAlpha (alpha));
+        g.fillRoundedRectangle (r, radius);
+        {
+            juce::Graphics::ScopedSaveState s (g);
+            g.reduceClipRegion (r.withTop (r.getBottom() - 5.0f).toNearestInt());
+            g.setColour (theme.capShade (true).withMultipliedAlpha (alpha));
+            g.fillRoundedRectangle (r, radius);
+        }
+        g.setColour (theme (C::clip_edge).withMultipliedAlpha (alpha));
+        g.drawRoundedRectangle (r, radius, 1.0f);
 
-        const auto fg = flash > 0.5f ? background : text.withAlpha (hasSound() ? 1.0f : 0.4f);
-        g.setColour (fg);
+        // The pad that is playing: a 3 px ink ring and a white LED.
+        if (lit > 0)
+        {
+            g.setColour (theme (C::ink));
+            g.drawRoundedRectangle (r.expanded (0.5f), radius + 1.0f, 3.0f);
+        }
 
-        // Icon above the name, as in the sketch.
-        const float iconSize = juce::jlimit (24.0f, 48.0f, r.getHeight() * 0.28f);
-        const float total = iconSize + 10.0f + 20.0f;
-        const float top = r.getCentreY() - total / 2.0f;
-        const auto iconBox = juce::Rectangle<float> (iconSize, iconSize).withCentre ({ r.getCentreX(), top + iconSize / 2.0f });
-        g.strokePath (icon, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded),
-                      juce::AffineTransform::scale (iconSize / 40.0f).translated (iconBox.getX(), iconBox.getY()));
+        const auto inner = r.reduced (10.0f, 8.0f).withTrimmedBottom (5.0f);
+        g.setColour (theme (C::on_key).withMultipliedAlpha (alpha));
+        g.setFont (Theme::label (15.0f, true));
+        g.drawFittedText (padLabel (slot), inner.withTrimmedRight (30.0f).toNearestInt(),
+                          juce::Justification::bottomLeft, 2, 0.85f);
 
-        g.setFont (juce::FontOptions (16.0f, juce::Font::bold));
-        g.drawFittedText (juce::String (std::string (slot.displayName)),
-                          juce::Rectangle<int> (static_cast<int> (r.getX()) + 4, static_cast<int> (top + iconSize + 10.0f),
-                                                static_cast<int> (r.getWidth()) - 8, 20),
-                          juce::Justification::centred, 1);
+        // The computer key for this pad (U5), next to the LED.
+        g.setColour (theme (C::on_key).withMultipliedAlpha (0.6f * alpha));
+        g.setFont (Theme::label (12.0f));
+        g.drawText (juce::String::charToString (slot.key), inner.withTrimmedRight (13.0f).withTop (inner.getBottom() - 16.0f).toNearestInt(),
+                    juce::Justification::bottomRight);
 
-        g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
-        g.setColour (fg.withMultipliedAlpha (0.75f));
-        g.drawText (juce::String::charToString (slot.key), getLocalBounds().reduced (10, 8), juce::Justification::topRight);
+        const auto led = juce::Rectangle<float> (8.0f, 8.0f).withPosition (inner.getRight() - 8.0f, inner.getBottom() - 10.0f);
+        g.setColour (lit > 0 ? juce::Colours::white : theme (C::on_key).withAlpha (0.25f * alpha));
+        g.fillEllipse (led);
     }
 
 private:
     void timerCallback() override
     {
-        flash *= 0.75f;
-        if (flash < 0.03f)
+        if (--lit <= 0)
         {
-            flash = 0.0f;
+            lit = 0;
             stopTimer();
         }
         repaint();
     }
 
     ChanticleerProcessor& processor;
+    const Theme& theme;
     const chanticleer::PadSlot& slot;
     const int kitPad;
-    const juce::Colour colour;
-    const juce::Path icon;
-    float flash = 0.0f;
+    int lit = 0;
 };
 
 //==============================================================================
-// The step grid (S1, S2): one row per pad the kit has a sound for, 16 steps.
-// Tap a step: off, on, accent, off. Drag up or down on a lit step to set its
-// velocity. Tap a row's name to hear the pad.
+// The step rows (StepRow.md, S1, S2): one row per pad the kit has a sound for,
+// 16 steps, for the section shown. Tap a step: off, on, accent, off. Drag up or
+// down to set its loudness. Tap a row's pad key to hear the pad.
 class ChanticleerEditor::StepGrid final : public juce::Component, private juce::Timer
 {
 public:
-    explicit StepGrid (ChanticleerProcessor& p) : processor (p)
+    StepGrid (ChanticleerProcessor& p, const Theme& t) : processor (p), theme (t)
     {
         if (const auto* kit = processor.getKit())
             for (size_t s = 0; s < chanticleer::padSlots.size(); ++s)
@@ -175,8 +212,7 @@ public:
         // Bottom row of the pads first (kick, snare...) reads like a drum chart.
         std::stable_sort (rows.begin(), rows.end(), [] (int a, int b) { return a / 4 > b / 4; });
 
-        setWantsKeyboardFocus (false);
-        setMouseClickGrabsKeyboardFocus (false);
+        keyOnly (*this);
         startTimerHz (30);
     }
 
@@ -184,60 +220,77 @@ public:
     {
         const auto& pattern = processor.getPattern();
         const int playing = processor.getPlayingStep();
+        const float radius = static_cast<float> (design::radius_md);
+
+        // LEDs above the columns: the step playing now.
+        for (int s = 0; s < steps; ++s)
+        {
+            const auto cell = cellBounds (0, s).toFloat();
+            const auto led = juce::Rectangle<float> (8.0f, 8.0f).withCentre ({ cell.getCentreX(), ledRow / 2.0f });
+            g.setColour (s == playing ? theme (C::accent) : theme (C::led_off));
+            g.fillEllipse (led);
+            if (s == playing)
+            {
+                g.setColour (theme (C::accent).withAlpha (0.3f));
+                g.drawEllipse (led.expanded (1.0f), 2.0f);
+            }
+        }
 
         for (size_t r = 0; r < rows.size(); ++r)
         {
             const auto& slot = chanticleer::padSlots[static_cast<size_t> (rows[r])];
-            const auto colour = familyColour (slot.family);
-            const auto rowBox = rowBounds (static_cast<int> (r));
+            const int row = static_cast<int> (r);
 
-            g.setColour (colour);
-            g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
-            g.drawFittedText (juce::String (std::string (slot.displayName)), rowBox.withWidth (labelWidth - 8),
-                              juce::Justification::centredLeft, 2);
+            // The pad key on the left, in its instrument colour.
+            const auto padKey = padKeyBounds (row).toFloat();
+            g.setColour (theme (instrumentColour (slot.family)));
+            g.fillRoundedRectangle (padKey, radius);
+            drawCap (g, padKey, radius);
+            g.setColour (theme (C::clip_edge));
+            g.drawRoundedRectangle (padKey, radius, 1.0f);
+            g.setColour (theme (C::on_key));
+            g.setFont (Theme::label (14.0f, true));
+            g.drawFittedText (upper (slot.displayName), padKey.reduced (8.0f, 0.0f).withTrimmedBottom (3.0f).toNearestInt(),
+                              juce::Justification::centred, 1, 0.8f);
 
             for (int s = 0; s < steps; ++s)
             {
-                const auto cell = cellBounds (static_cast<int> (r), s).toFloat();
+                const auto cell = cellBounds (row, s).toFloat();
                 const auto step = pattern.get (rows[r], s);
-                const bool downbeat = s % 4 == 0;
 
-                g.setColour (downbeat ? juce::Colour (0xff2a2f38) : control);
-                g.fillRoundedRectangle (cell, 6.0f);
+                // Groups of 4 steps alternate key and panel, so the beats read at a glance.
+                g.setColour (theme ((s / 4) % 2 == 0 ? C::key : C::panel));
+                g.fillRoundedRectangle (cell, radius);
 
                 if (step.isOn())
                 {
-                    // The bar's height shows the velocity.
-                    const float h = cell.getHeight() * (0.25f + 0.75f * step.velocity);
-                    g.setColour (colour.withAlpha (step.accent ? 1.0f : 0.75f));
-                    g.fillRoundedRectangle (cell.withTop (cell.getBottom() - h), 6.0f);
-                    if (step.accent)
-                    {
-                        g.setColour (text);
-                        g.drawRoundedRectangle (cell.reduced (1.0f), 6.0f, 2.0f);
-                        g.setColour (background);
-                        g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
-                        g.drawText (">", cell.withHeight (18.0f), juce::Justification::centred);
-                    }
+                    // An active step is yolk; its height shows the loudness.
+                    const float h = cell.getHeight() * (0.3f + 0.7f * step.velocity);
+                    juce::Graphics::ScopedSaveState s2 (g);
+                    g.reduceClipRegion (cell.withTop (cell.getBottom() - h).toNearestInt());
+                    g.setColour (theme (C::accent));
+                    g.fillRoundedRectangle (cell, radius);
+                }
+                drawCap (g, cell, radius);
+                g.setColour (theme (step.isOn() ? C::clip_edge : C::edge));
+                g.drawRoundedRectangle (cell, radius, 1.0f);
+
+                if (step.accent)
+                {
+                    // Accent: a solid triangle at the top of the key.
+                    juce::Path tri;
+                    const float cx = cell.getCentreX(), top = cell.getY() + 5.0f;
+                    tri.addTriangle (cx - 5.0f, top, cx + 5.0f, top, cx, top + 6.0f);
+                    g.setColour (theme (C::on_key));
+                    g.fillPath (tri);
                 }
 
                 if (s == playing)
                 {
-                    g.setColour (text.withAlpha (0.9f));
-                    g.drawRoundedRectangle (cell.expanded (1.5f), 7.0f, 2.0f);
+                    g.setColour (theme (C::ink));
+                    g.drawRoundedRectangle (cell.expanded (1.5f), radius + 1.0f, 2.0f);
                 }
             }
-        }
-
-        // Beat numbers under the grid: 1, 2, 3, 4.
-        if (! rows.empty())
-        {
-            g.setColour (mutedText);
-            g.setFont (juce::FontOptions (12.0f));
-            for (int s = 0; s < steps; s += 4)
-                g.drawText (juce::String (s / 4 + 1),
-                            cellBounds (static_cast<int> (rows.size()) - 1, s).translated (0, rowHeight()).withHeight (16),
-                            juce::Justification::centred);
         }
     }
 
@@ -248,15 +301,14 @@ public:
         const auto pos = e.getPosition();
         for (size_t r = 0; r < rows.size(); ++r)
         {
-            if (! rowBounds (static_cast<int> (r)).contains (pos))
-                continue;
-            if (pos.x < labelWidth)
+            const int row = static_cast<int> (r);
+            if (padKeyBounds (row).contains (pos))
             {
                 processor.playPad (kitPadFor (rows[r]), 0.85f);
                 return;
             }
             for (int s = 0; s < steps; ++s)
-                if (cellBounds (static_cast<int> (r), s).expanded (gap / 2 + 3, gap / 2).contains (pos))
+                if (cellBounds (row, s).expanded (gap / 2 + 2, gap / 2).contains (pos))
                 {
                     dragRow = rows[r];
                     dragStep = s;
@@ -301,8 +353,17 @@ public:
 
 private:
     static constexpr int steps = 16;
-    static constexpr int labelWidth = 92;
+    static constexpr int padKeyWidth = 112;
     static constexpr int gap = 4;
+    static constexpr int ledRow = 16;
+
+    void drawCap (juce::Graphics& g, juce::Rectangle<float> r, float radius) const
+    {
+        juce::Graphics::ScopedSaveState s (g);
+        g.reduceClipRegion (r.withTop (r.getBottom() - 4.0f).toNearestInt());
+        g.setColour (theme.capShade (false));
+        g.fillRoundedRectangle (r, radius);
+    }
 
     int kitPadFor (int slot) const
     {
@@ -313,101 +374,165 @@ private:
     int rowHeight() const
     {
         const int n = juce::jmax (1, static_cast<int> (rows.size()));
-        return juce::jlimit (36, 72, (getHeight() - 20) / n);
+        return juce::jlimit (28, design::touch_min + 12, (getHeight() - ledRow) / n);
     }
 
-    juce::Rectangle<int> rowBounds (int r) const { return { 0, r * rowHeight(), getWidth(), rowHeight() }; }
+    juce::Rectangle<int> padKeyBounds (int r) const
+    {
+        return { 0, ledRow + r * rowHeight() + gap / 2, padKeyWidth, rowHeight() - gap };
+    }
 
     juce::Rectangle<int> cellBounds (int r, int s) const
     {
-        const int beatGap = 6;
-        const float cellW = static_cast<float> (getWidth() - labelWidth - 3 * beatGap - (steps - 1) * gap) / steps;
-        const int x = labelWidth + static_cast<int> (static_cast<float> (s) * (cellW + gap)) + (s / 4) * beatGap;
-        return { x, r * rowHeight() + gap / 2, static_cast<int> (cellW), rowHeight() - gap };
+        const int groupGap = 10;
+        const int left = padKeyWidth + design::space_3;
+        const float cellW = static_cast<float> (getWidth() - left - 3 * groupGap - (steps - 1) * gap) / steps;
+        const int x = left + static_cast<int> (static_cast<float> (s) * (cellW + gap)) + (s / 4) * groupGap;
+        return { x, ledRow + r * rowHeight() + gap / 2, static_cast<int> (cellW), rowHeight() - gap };
     }
 
     void timerCallback() override
     {
         const int now = processor.getPlayingStep();
-        if (now != lastStep)
+        const auto* shown = &processor.getPattern();
+        if (now != lastStep || shown != lastPattern)
         {
             lastStep = now;
+            lastPattern = shown;
             repaint();
         }
     }
 
     ChanticleerProcessor& processor;
+    const Theme& theme;
     std::vector<int> rows;
     int dragRow = -1, dragStep = -1, lastStep = -2;
+    const chanticleer::StepPattern* lastPattern = nullptr;
     float startVelocity = 0.0f;
     bool dragged = false;
+};
+
+//==============================================================================
+// The effects pad (L4): one finger adds space (reverb) upward and grit (bit-crush
+// and tape) to the right. Lifting the finger returns to the dry sound.
+class ChanticleerEditor::EffectsPad final : public juce::Component
+{
+public:
+    EffectsPad (ChanticleerProcessor& p, const Theme& t) : processor (p), theme (t)
+    {
+        setTitle ("Effects pad");
+        setDescription ("Drag up for space, right for grit. Let go for the dry sound.");
+        keyOnly (*this);
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto r = getLocalBounds().toFloat();
+        drawWell (g, theme, r, theme (C::well), static_cast<float> (design::radius_md));
+        g.setColour (theme (C::edge));
+        g.drawRoundedRectangle (r.reduced (0.5f), static_cast<float> (design::radius_md), 1.0f);
+
+        // Quarter lines, like the grid of the steps.
+        g.setColour (theme (C::well_line));
+        for (int i = 1; i < 4; ++i)
+        {
+            g.fillRect (r.getX() + r.getWidth() * static_cast<float> (i) / 4.0f, r.getY() + 4.0f, 1.0f, r.getHeight() - 8.0f);
+            g.fillRect (r.getX() + 4.0f, r.getY() + r.getHeight() * static_cast<float> (i) / 4.0f, r.getWidth() - 8.0f, 1.0f);
+        }
+
+        g.setColour (theme (C::ink_muted));
+        g.setFont (Theme::silkscreen (11.0f));
+        const auto labels = getLocalBounds().reduced (10, 8);
+        g.drawText ("SPACE", labels, juce::Justification::topLeft);
+        g.drawText ("GRIT", labels, juce::Justification::bottomRight);
+        g.drawText ("DRY", labels, juce::Justification::bottomLeft);
+
+        if (touch)
+        {
+            const auto dot = juce::Rectangle<float> (24.0f, 24.0f).withCentre (position);
+            g.setColour (theme (C::accent));
+            g.fillEllipse (dot);
+            g.setColour (theme (C::on_key));
+            g.drawEllipse (dot, 2.0f);
+        }
+    }
+
+    void mouseDown (const juce::MouseEvent& e) override { follow (e.position); }
+    void mouseDrag (const juce::MouseEvent& e) override { follow (e.position); }
+
+    void mouseUp (const juce::MouseEvent&) override
+    {
+        touch = false;
+        processor.getEffects().setSpace (0.0f);
+        processor.getEffects().setGrit (0.0f);
+        repaint();
+    }
+
+private:
+    void follow (juce::Point<float> p)
+    {
+        const auto r = getLocalBounds().toFloat();
+        position = { juce::jlimit (r.getX(), r.getRight(), p.x), juce::jlimit (r.getY(), r.getBottom(), p.y) };
+        touch = true;
+        processor.getEffects().setGrit ((position.x - r.getX()) / juce::jmax (1.0f, r.getWidth()));
+        processor.getEffects().setSpace (1.0f - (position.y - r.getY()) / juce::jmax (1.0f, r.getHeight()));
+        repaint();
+    }
+
+    ChanticleerProcessor& processor;
+    const Theme& theme;
+    juce::Point<float> position;
+    bool touch = false;
 };
 
 //==============================================================================
 ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
     : AudioProcessorEditor (&p), processor (p)
 {
-    const auto* kit = processor.getKit();
-    for (size_t i = 0; i < chanticleer::padSlots.size(); ++i)
-    {
-        const auto& slot = chanticleer::padSlots[i];
-        const int kitIndex = kit != nullptr ? kit->findPad (std::string (slot.id)) : -1;
-        pads[i] = std::make_unique<TapPad> (processor, slot, kitIndex);
-        addAndMakeVisible (*pads[i]);
-    }
+    setLookAndFeel (&lookAndFeel);
 
-    styleButton (clickButton);
-    clickButton.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffe9c46a));
-    clickButton.setColour (juce::TextButton::textColourOnId, background);
-    clickButton.onClick = [this]
+    auto key = [this] (juce::TextButton& b, const juce::String& label, std::function<void()> action)
     {
-        processor.setClickRunning (! processor.isClickRunning());
-        updateClickButton();
-    };
-    addAndMakeVisible (clickButton);
-    updateClickButton();
-
-    // Transport (L3, S4): play and stop, tempo, swing.
-    styleButton (playButton);
-    playButton.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xffe9c46a));
-    playButton.setColour (juce::TextButton::textColourOnId, background);
-    playButton.onClick = [this]
-    {
-        processor.setPlaying (! processor.isPlaying());
-        updateTransport();
-    };
-    addAndMakeVisible (playButton);
-
-    auto nudge = [this] (juce::TextButton& b, const char* label, std::function<void()> action)
-    {
-        styleButton (b);
         b.setButtonText (label);
-        b.onClick = [this, action] { action(); updateTransport(); };
-        b.setRepeatSpeed (400, 80); // hold to keep changing
+        b.onClick = std::move (action);
+        keyOnly (b);
         addAndMakeVisible (b);
     };
-    nudge (tempoDown, "-", [this] { processor.setTempo (std::round (processor.getTempo()) - 1.0); });
-    nudge (tempoUp, "+", [this] { processor.setTempo (std::round (processor.getTempo()) + 1.0); });
-    nudge (swingDown, "-", [this] { processor.setSwing (processor.getSwing() - 0.01); });
-    nudge (swingUp, "+", [this] { processor.setSwing (processor.getSwing() + 0.01); });
 
-    // Tap the number to type a value; Enter or tapping elsewhere confirms it.
+    // Mode selector: only Play exists so far; Junior and Studio come later.
+    const char* modes[] = { "Junior", "Play", "Studio" };
+    for (size_t i = 0; i < modeButtons.size(); ++i)
+    {
+        key (modeButtons[i], modes[i], [] {});
+        modeButtons[i].setEnabled (i == 1);
+        modeButtons[i].setToggleState (i == 1, juce::dontSendNotification);
+        modeButtons[i].setConnectedEdges ((i > 0 ? juce::Button::ConnectedOnLeft : 0) | (i < 2 ? juce::Button::ConnectedOnRight : 0));
+    }
+
+    // Transport (L3): play and stop, tempo, metronome, full screen.
+    key (playButton, "Play", [this] { processor.setPlaying (! processor.isPlaying()); updateTransport(); });
+    key (tempoDown, "-", [this] { processor.setTempo (std::round (processor.getTempo()) - 1.0); updateTransport(); });
+    key (tempoUp, "+", [this] { processor.setTempo (std::round (processor.getTempo()) + 1.0); updateTransport(); });
+    tempoDown.setRepeatSpeed (400, 80); // hold to keep changing
+    tempoUp.setRepeatSpeed (400, 80);
+    key (clickButton, "Metronome", [this] { processor.setClickRunning (! processor.isClickRunning()); updateTransport(); });
+
+    // Full screen for the stage (L1, U3): only the standalone app owns its window.
+    if (processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone)
+        key (fullScreenButton, "Full screen", [this] { toggleFullScreen(); });
+
+    // Tap a number to type a value; Enter or tapping elsewhere confirms it.
     auto typeable = [this] (juce::Label& l, std::function<void (double)> apply)
     {
         l.setEditable (true, true, false);
-        l.setJustificationType (juce::Justification::centred);
-        l.setFont (juce::FontOptions (20.0f, juce::Font::bold));
-        l.setColour (juce::Label::textColourId, text);
-        l.setColour (juce::Label::outlineColourId, line);
-        l.setColour (juce::Label::textWhenEditingColourId, text);
-        l.setColour (juce::Label::backgroundWhenEditingColourId, background);
-        l.setColour (juce::Label::outlineWhenEditingColourId, juce::Colour (0xffe9c46a));
+        l.setJustificationType (juce::Justification::centredLeft);
+        l.setBorderSize ({ 0, 0, 0, 0 });
         l.onEditorShow = [&l]
         {
             if (auto* ed = l.getCurrentTextEditor())
             {
                 ed->setInputRestrictions (6, "0123456789.");
-                ed->setJustification (juce::Justification::centred);
+                ed->setFont (l.getFont());
                 ed->setText (l.getText().upToFirstOccurrenceOf ("%", false, false), false);
                 ed->selectAll();
             }
@@ -433,45 +558,95 @@ ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
     };
     typeable (tempoValue, [this] (double v) { processor.setTempo (v); });
     typeable (swingValue, [this] (double v) { processor.setSwing (v / 100.0); });
+    tempoValue.setFont (Theme::lcd (22.0f));
+    swingValue.setFont (Theme::lcd (14.0f));
+    swingValue.setJustificationType (juce::Justification::centred);
+    tempoValue.setTitle ("Tempo in BPM");
+    swingValue.setTitle ("Swing");
 
-    styleButton (clearButton);
-    clearButton.setButtonText ("Clear");
-    clearButton.onClick = [this] { processor.getPattern().clear(); stepGrid->repaint(); };
-    addAndMakeVisible (clearButton);
-
-    stepGrid = std::make_unique<StepGrid> (processor);
-    addAndMakeVisible (*stepGrid);
-    updateTransport();
-
-    // Full screen for the stage (L1, U3): only the standalone app owns its window.
-    if (processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone)
+    // Pads (L1)
+    const auto* kit = processor.getKit();
+    for (size_t i = 0; i < chanticleer::padSlots.size(); ++i)
     {
-        styleButton (fullScreenButton);
-        fullScreenButton.setButtonText ("Full screen");
-        fullScreenButton.onClick = [this] { toggleFullScreen(); };
-        addAndMakeVisible (fullScreenButton);
+        const auto& slot = chanticleer::padSlots[i];
+        const int kitIndex = kit != nullptr ? kit->findPad (std::string (slot.id)) : -1;
+        pads[i] = std::make_unique<TapPad> (processor, theme, slot, kitIndex);
+        addAndMakeVisible (*pads[i]);
     }
+
+    // Sections (L2): tap one and it starts on the next bar; hold Fill for a fill.
+    for (size_t i = 0; i < sectionButtons.size(); ++i)
+        key (sectionButtons[i], sectionNames[i], [this, i] { processor.queueSection (static_cast<int> (i)); updateSections(); });
+    fillButton = std::make_unique<HoldKey>();
+    fillButton->setButtonText ("Hold fill");
+    fillButton->onHold = [this] (bool down) { pressFill (down); };
+    keyOnly (*fillButton);
+    addAndMakeVisible (*fillButton);
+
+    // Effects pad (L4)
+    effectsPad = std::make_unique<EffectsPad> (processor, theme);
+    addAndMakeVisible (*effectsPad);
+
+    // Mutes (L5): one instrument key per drum group, on (yolk) when muted.
+    for (size_t i = 0; i < muteButtons.size(); ++i)
+    {
+        const auto group = static_cast<DrumFamily> (i);
+        key (muteButtons[i], muteNames[i], [this, i, group]
+        {
+            processor.setGroupMuted (group, ! processor.isGroupMuted (group));
+            muteButtons[i].setToggleState (processor.isGroupMuted (group), juce::dontSendNotification);
+        });
+        muteButtons[i].setTitle (juce::String ("Mute ") + muteNames[i]);
+    }
+    key (tapButton, "Tap", [this] { tapTempo(); });
+    tapButton.setTitle ("Tap tempo");
+    tapButton.setTriggeredOnMouseDown (true); // a tap counts when the finger lands
+
+    // Steps
+    key (swingDown, "-", [this] { processor.setSwing (processor.getSwing() - 0.01); updateTransport(); });
+    key (swingUp, "+", [this] { processor.setSwing (processor.getSwing() + 0.01); updateTransport(); });
+    swingDown.setRepeatSpeed (400, 80);
+    swingUp.setRepeatSpeed (400, 80);
+    key (clearButton, "Clear", [this] { processor.getPattern().clear(); stepGrid->repaint(); });
+    stepGrid = std::make_unique<StepGrid> (processor, theme);
+    addAndMakeVisible (*stepGrid);
+
+    // Appearance: Light, Dark or System (the default, following Windows).
+    const char* looks[] = { "Light", "Dark", "System" };
+    for (size_t i = 0; i < appearanceButtons.size(); ++i)
+    {
+        key (appearanceButtons[i], looks[i], [this, i] { theme.setAppearance (static_cast<Theme::Appearance> (i)); });
+        appearanceButtons[i].setConnectedEdges ((i > 0 ? juce::Button::ConnectedOnLeft : 0) | (i < 2 ? juce::Button::ConnectedOnRight : 0));
+    }
+
+    theme.onChange = [this] { themeChanged(); };
+    themeChanged();
+    updateTransport();
+    updateSections();
 
     setWantsKeyboardFocus (true);
     setResizable (true, true);
-    setResizeLimits (800, 450, 3840, 2160);
+    setResizeLimits (960, 600, 3840, 2160);
 
     // Open at the sketch's size, or smaller so it fits a scaled laptop screen.
-    int width = 1366, height = 728;
+    int width = 1366, height = 768;
     if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
     {
         const auto area = display->userBounds.toNearestInt();
-        width = juce::jlimit (800, 1366, area.getWidth() - 40);
-        height = juce::jlimit (450, 728, area.getHeight() - 80);
+        width = juce::jlimit (960, 1366, area.getWidth() - 40);
+        height = juce::jlimit (600, 768, area.getHeight() - 60);
     }
     setSize (width, height);
+    startTimerHz (30);
 }
 
 ChanticleerEditor::~ChanticleerEditor()
 {
+    theme.onChange = nullptr;
     auto& desktop = juce::Desktop::getInstance();
     if (desktop.getKioskModeComponent() == getTopLevelComponent())
         desktop.setKioskModeComponent (nullptr);
+    setLookAndFeel (nullptr);
 }
 
 void ChanticleerEditor::parentHierarchyChanged()
@@ -480,11 +655,21 @@ void ChanticleerEditor::parentHierarchyChanged()
         grabKeyboardFocus();
 }
 
-void ChanticleerEditor::updateClickButton()
+void ChanticleerEditor::themeChanged()
 {
-    const bool running = processor.isClickRunning();
-    clickButton.setButtonText (running ? "Metronome on" : "Metronome off");
-    clickButton.setToggleState (running, juce::dontSendNotification);
+    lookAndFeel.applyTheme();
+    mark = theme.createMark();
+    for (auto* l : { &tempoValue, &swingValue })
+    {
+        l->setColour (juce::Label::textColourId, theme (C::lcd_ink));
+        l->setColour (juce::Label::outlineColourId, juce::Colours::transparentBlack);
+    }
+    for (size_t i = 0; i < muteButtons.size(); ++i)
+        HardwareLookAndFeel::setInstrument (muteButtons[i], theme (instrumentColour (static_cast<DrumFamily> (i))));
+    for (size_t i = 0; i < appearanceButtons.size(); ++i)
+        appearanceButtons[i].setToggleState (static_cast<size_t> (theme.getAppearance()) == i, juce::dontSendNotification);
+    sendLookAndFeelChange();
+    repaint();
 }
 
 void ChanticleerEditor::updateTransport()
@@ -492,10 +677,83 @@ void ChanticleerEditor::updateTransport()
     const bool on = processor.isPlaying();
     playButton.setButtonText (on ? "Stop" : "Play");
     playButton.setToggleState (on, juce::dontSendNotification);
+    clickButton.setToggleState (processor.isClickRunning(), juce::dontSendNotification);
     if (! tempoValue.isBeingEdited())
         tempoValue.setText (juce::String (processor.getTempo(), 1), juce::dontSendNotification);
     if (! swingValue.isBeingEdited())
         swingValue.setText (juce::String (juce::roundToInt (processor.getSwing() * 100.0)) + "%", juce::dontSendNotification);
+    repaint (lcdBox);
+}
+
+void ChanticleerEditor::updateSections()
+{
+    const bool playing = processor.isPlaying();
+    const int now = processor.getPlayingSection();
+    const int queued = processor.getQueuedSection();
+    for (size_t i = 0; i < sectionButtons.size(); ++i)
+    {
+        const int s = static_cast<int> (i);
+        // On: the section playing. A tapped section blinks until its bar comes.
+        const bool on = playing ? (s == now || (s == queued && queued != now && blink)) : s == queued;
+        if (sectionButtons[i].getToggleState() != on)
+            sectionButtons[i].setToggleState (on, juce::dontSendNotification);
+    }
+    const bool fillOn = processor.isFillPlaying() || processor.isFillHeld() || processor.getShownPattern() == PatternBank::fill;
+    if (fillButton->getToggleState() != fillOn)
+        fillButton->setToggleState (fillOn, juce::dontSendNotification);
+}
+
+void ChanticleerEditor::pressFill (bool down)
+{
+    if (processor.isPlaying())
+    {
+        // Playing: the fill plays while held, and its steps show meanwhile.
+        processor.setFillHeld (down);
+        processor.showPattern (down ? PatternBank::fill : processor.getQueuedSection());
+    }
+    else if (down)
+    {
+        // Stopped: a tap shows the fill's steps to edit; another tap goes back.
+        const bool showingFill = processor.getShownPattern() == PatternBank::fill;
+        processor.showPattern (showingFill ? processor.getQueuedSection() : PatternBank::fill);
+    }
+    updateSections();
+    repaint (stepsPanel);
+}
+
+void ChanticleerEditor::tapTempo()
+{
+    const double bpm = tapTempoCounter.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0);
+    if (bpm > 0.0)
+    {
+        processor.setTempo (std::round (bpm * 10.0) / 10.0);
+        updateTransport();
+    }
+}
+
+juce::String ChanticleerEditor::shownPatternName() const
+{
+    const int shown = processor.getShownPattern();
+    return shown == PatternBank::fill ? juce::String ("Fill") : juce::String (sectionNames[shown]);
+}
+
+void ChanticleerEditor::timerCallback()
+{
+    if (++blinkCount >= 8) // about four times a second
+    {
+        blinkCount = 0;
+        blink = ! blink;
+    }
+    updateSections();
+
+    // The section name in the display follows what is playing.
+    const int section = processor.getPlayingSection() * 10 + processor.getShownPattern();
+    if (section != lastLcdState)
+    {
+        lastLcdState = section;
+        repaint (lcdBox);
+        repaint (stepsPanel.withHeight (panelTitle));
+    }
 }
 
 void ChanticleerEditor::toggleFullScreen()
@@ -520,7 +778,6 @@ bool ChanticleerEditor::keyPressed (const juce::KeyPress& key)
         toggleFullScreen();
         return true;
     }
-
     if (key == juce::KeyPress::spaceKey)
     {
         playButton.triggerClick();
@@ -528,6 +785,11 @@ bool ChanticleerEditor::keyPressed (const juce::KeyPress& key)
     }
 
     const auto c = juce::CharacterFunctions::toUpperCase (key.getTextCharacter());
+    if (c == 'T')
+    {
+        tapTempo();
+        return true;
+    }
     for (size_t i = 0; i < chanticleer::padSlots.size(); ++i)
     {
         if (c != static_cast<juce::juce_wchar> (chanticleer::padSlots[i].key))
@@ -552,92 +814,174 @@ bool ChanticleerEditor::keyStateChanged (bool)
 
 void ChanticleerEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (background);
+    g.fillAll (theme (C::chassis));
 
-    // Top bar
-    auto bar = getLocalBounds().removeFromTop (72);
-    g.setColour (topBar);
-    g.fillRect (bar);
-    g.setColour (line);
-    g.fillRect (bar.removeFromBottom (1));
+    // Top bar: the rooster, the name and the model code.
+    g.setColour (theme (C::line));
+    g.fillRect (header.withTop (header.getBottom() - 1));
+    if (mark != nullptr)
+        mark->drawWithin (g, markBox.toFloat(), juce::RectanglePlacement::centred, 1.0f);
+    g.setColour (theme (C::ink));
+    g.setFont (Theme::label (24.0f, true).withExtraKerningFactor (0.1f));
+    g.drawText ("CHANTICLEER", wordmarkBox, juce::Justification::centredLeft);
+    g.setColour (theme (C::accent));
+    g.fillRoundedRectangle (chipBox.toFloat(), static_cast<float> (design::radius_sm));
+    g.setColour (theme (C::on_key));
+    g.setFont (Theme::lcd (12.0f));
+    g.drawText ("CK-16", chipBox, juce::Justification::centred);
 
-    bar = bar.reduced (24, 0);
-    g.setColour (text);
-    g.setFont (juce::FontOptions (22.0f, juce::Font::bold));
-    g.drawText ("Chanticleer", bar.removeFromLeft (160), juce::Justification::centredLeft);
+    // The display: BPM (typeable), then the kit and the section.
+    drawLcd (g, theme, lcdBox.toFloat());
+    {
+        auto r = lcdBox.reduced (14, 0).withTrimmedLeft (tempoValue.getRight() - lcdBox.getX() - 10);
+        g.setColour (theme (C::lcd_ink));
+        g.setFont (Theme::lcd (14.0f));
+        juce::String info = "BPM";
+        const int playing = processor.getPlayingSection();
+        info += "  " + (processor.isFillPlaying() ? juce::String ("FILL")
+                                                   : juce::String (sectionNames[playing >= 0 ? playing : processor.getQueuedSection()]).toUpperCase());
+        g.drawFittedText (info, r, juce::Justification::centredLeft, 1, 0.9f);
+    }
 
     const auto* kit = processor.getKit();
-    g.setFont (juce::FontOptions (15.0f));
-    g.setColour (mutedText);
-    g.drawText (kit != nullptr ? "Kit  " : "", bar.removeFromLeft (36), juce::Justification::centredLeft);
-    g.setColour (kit != nullptr ? text : juce::Colour (0xffff5b5b));
-    g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
-    g.drawText (kit != nullptr ? "A3 " + juce::String (kit->name) : "The factory kit could not be loaded",
-                bar.removeFromLeft (320), juce::Justification::centredLeft);
+    drawPanel (g, theme, padsPanel, kit != nullptr ? juce::String (juce::CharPointer_UTF8 ("Pads \xc2\xb7 A3 ")) + juce::String (kit->name)
+                                                   : juce::String (juce::CharPointer_UTF8 ("Pads \xc2\xb7 the factory kit could not be loaded")));
+    drawPanel (g, theme, sectionsPanel, juce::CharPointer_UTF8 ("Sections \xc2\xb7 switch on the next bar"));
+    drawPanel (g, theme, effectsPanel, juce::CharPointer_UTF8 ("FX \xc2\xb7 X grit \xc2\xb7 Y space"));
+    drawPanel (g, theme, mutesPanel, juce::CharPointer_UTF8 ("Mute \xc2\xb7 tempo"));
+    drawPanel (g, theme, stepsPanel, juce::String (juce::CharPointer_UTF8 ("Steps \xc2\xb7 ")) + shownPatternName());
 
-    // Units under the typeable tempo and swing numbers.
-    auto unitLabel = [&g] (juce::Rectangle<int> box, const juce::String& unit)
-    {
-        g.setColour (mutedText);
-        g.setFont (juce::FontOptions (11.0f));
-        g.drawText (unit, box.withTrimmedTop (box.getHeight() * 2 / 3), juce::Justification::centredTop);
-    };
-    unitLabel (tempoBox, "BPM");
+    // Swing: a small display between its - and + keys, with its name.
+    g.setColour (theme (C::ink_muted));
+    g.setFont (Theme::silkscreen());
+    g.drawText ("SWING", swingDown.getBounds().withX (swingDown.getX() - 64).withWidth (56), juce::Justification::centredRight);
+    drawLcd (g, theme, swingLcdBox.toFloat());
 
-    // The pattern panel on the right.
-    if (! patternPanel.isEmpty())
-    {
-        g.setColour (panel);
-        g.fillRoundedRectangle (patternPanel.toFloat(), 16.0f);
-        g.setColour (mutedText);
-        g.setFont (juce::FontOptions (13.0f));
-        g.drawText ("Tap a step: on, accent, off. Drag up or down: loudness. Space: play",
-                    patternPanel.reduced (16, 0).withHeight (48).withTrimmedRight (330), juce::Justification::centredLeft);
-        unitLabel (swingBox, "swing");
-    }
+    // Footer: what is running, and the appearance switch.
+    g.setColour (theme (C::line));
+    g.fillRect (footer.withHeight (1));
+    g.setColour (theme (C::ink_muted));
+    g.setFont (Theme::body (13.0f));
+    const bool standalone = processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone;
+    const double rate = processor.getSampleRate();
+    juce::String status = standalone ? "Standalone" : "VST3 plugin";
+    if (rate > 0.0)
+        status += juce::String (juce::CharPointer_UTF8 (" \xc2\xb7 ")) + juce::String (rate / 1000.0, 1) + " kHz";
+    g.drawText (status, footer.reduced (design::space_4, 0), juce::Justification::centredLeft);
+    g.setFont (Theme::body (15.0f));
+    g.drawText ("Appearance", appearanceButtons[0].getBounds().withX (appearanceButtons[0].getX() - 112).withWidth (100),
+                juce::Justification::centredRight);
 }
+
 void ChanticleerEditor::resized()
 {
+    const int m = design::space_4;
+    const int keyH = design::key_h;
     auto area = getLocalBounds();
-    auto bar = area.removeFromTop (72).reduced (24, 12);
-    if (fullScreenButton.isVisible())
+
+    // Top bar
+    header = area.removeFromTop (64);
     {
-        fullScreenButton.setBounds (bar.removeFromRight (150));
-        bar.removeFromRight (12);
+        auto bar = header.reduced (m + 4, (64 - keyH) / 2);
+        markBox = bar.removeFromLeft (28).withSizeKeepingCentre (24, 24);
+        bar.removeFromLeft (10);
+        wordmarkBox = bar.removeFromLeft (176);
+        chipBox = bar.removeFromLeft (52).withSizeKeepingCentre (52, 22);
+        bar.removeFromLeft (design::space_6);
+
+        if (fullScreenButton.isVisible())
+        {
+            fullScreenButton.setBounds (bar.removeFromRight (148));
+            bar.removeFromRight (design::space_2);
+        }
+        clickButton.setBounds (bar.removeFromRight (124));
+        bar.removeFromRight (design::space_6);
+        tempoUp.setBounds (bar.removeFromRight (44));
+        bar.removeFromRight (design::space_1);
+        lcdBox = bar.removeFromRight (juce::jlimit (200, 260, bar.getWidth() - 400)).expanded (0, 2);
+        bar.removeFromRight (design::space_1);
+        tempoDown.setBounds (bar.removeFromRight (44));
+        bar.removeFromRight (design::space_2);
+        playButton.setBounds (bar.removeFromRight (96));
+        bar.removeFromRight (design::space_6);
+
+        // The mode selector only when there is room for it.
+        const bool roomForModes = bar.getWidth() >= 3 * 84;
+        for (size_t i = 0; i < modeButtons.size(); ++i)
+        {
+            modeButtons[i].setVisible (roomForModes);
+            if (roomForModes)
+                modeButtons[i].setBounds (bar.getX() + static_cast<int> (i) * 84, bar.getY(), 84, keyH);
+        }
+        tempoValue.setBounds (lcdBox.getX() + 12, lcdBox.getY() + 4, 72, lcdBox.getHeight() - 8);
     }
-    clickButton.setBounds (bar.removeFromRight (160));
 
-    // Transport, after the title and kit name.
-    bar.removeFromLeft (520);
-    playButton.setBounds (bar.removeFromLeft (96));
-    bar.removeFromLeft (12);
-    tempoDown.setBounds (bar.removeFromLeft (48));
-    tempoBox = bar.removeFromLeft (84).withY (0).withHeight (72);
-    tempoUp.setBounds (bar.removeFromLeft (48));
-    tempoValue.setBounds (tempoBox.withTrimmedBottom (tempoBox.getHeight() / 3).withTrimmedTop (10).reduced (4, 0));
-
-    area = area.reduced (24);
-
-    // The grid stays square-ish; the rest of the width is the right column.
-    const int gap = 12;
-    const int gridSide = juce::jmin (area.getHeight(), area.getWidth() * 38 / 100);
-    auto grid = area.removeFromLeft (gridSide);
-    area.removeFromLeft (24);
-    patternPanel = area;
-
-    auto header = area.reduced (16, 0).removeFromTop (48).withTrimmedTop (6).withTrimmedBottom (2);
-    clearButton.setBounds (header.removeFromRight (80));
-    header.removeFromRight (16);
-    swingUp.setBounds (header.removeFromRight (40));
-    swingBox = header.removeFromRight (64).withY (patternPanel.getY()).withHeight (48);
-    swingDown.setBounds (header.removeFromRight (40));
-    swingValue.setBounds (swingBox.withTrimmedBottom (swingBox.getHeight() / 3).withTrimmedTop (4).reduced (2, 0));
-    stepGrid->setBounds (area.reduced (16, 0).withTrimmedTop (56).withTrimmedBottom (12));
-
-    const int cell = (gridSide - 3 * gap) / 4;
-    for (int i = 0; i < 16; ++i)
+    // Footer
+    footer = area.removeFromBottom (52);
     {
-        const int row = i / 4, col = i % 4;
-        pads[static_cast<size_t> (i)]->setBounds (grid.getX() + col * (cell + gap), grid.getY() + row * (cell + gap), cell, cell);
+        auto f = footer.reduced (m, (52 - keyH) / 2);
+        for (int i = 2; i >= 0; --i)
+            appearanceButtons[static_cast<size_t> (i)].setBounds (f.removeFromRight (84));
+    }
+
+    area = area.reduced (m);
+
+    // Upper half: pads on the left; sections, effects and mutes on the right.
+    const int topH = juce::jlimit (260, 380, area.getHeight() * 52 / 100);
+    auto top = area.removeFromTop (topH);
+    area.removeFromTop (m);
+    stepsPanel = area;
+
+    padsPanel = top.removeFromLeft (top.getWidth() * 42 / 100);
+    top.removeFromLeft (m);
+    {
+        auto grid = padsPanel.reduced (m).withTrimmedTop (panelTitle - m);
+        const int gap = design::space_2;
+        const int w = (grid.getWidth() - 3 * gap) / 4, h = (grid.getHeight() - 3 * gap) / 4;
+        for (int i = 0; i < 16; ++i)
+            pads[static_cast<size_t> (i)]->setBounds (grid.getX() + (i % 4) * (w + gap), grid.getY() + (i / 4) * (h + gap), w, h);
+    }
+
+    sectionsPanel = top.removeFromTop (panelTitle + keyH + m);
+    top.removeFromTop (m);
+    {
+        auto row = sectionsPanel.reduced (m).withTrimmedTop (panelTitle - m);
+        const int gap = design::space_2;
+        const int fillW = 112;
+        const int w = (row.getWidth() - fillW - design::space_6 - 4 * gap) / 5;
+        fillButton->setBounds (row.removeFromRight (fillW));
+        for (size_t i = 0; i < sectionButtons.size(); ++i)
+        {
+            sectionButtons[i].setBounds (row.removeFromLeft (w));
+            row.removeFromLeft (gap);
+        }
+    }
+
+    mutesPanel = top.removeFromRight (2 * 84 + design::space_2 + 2 * m);
+    top.removeFromRight (m);
+    effectsPanel = top;
+    effectsPad->setBounds (effectsPanel.reduced (m).withTrimmedTop (panelTitle - m));
+    {
+        auto col = mutesPanel.reduced (m).withTrimmedTop (panelTitle - m);
+        const int gap = design::space_2;
+        const int w = (col.getWidth() - gap) / 2;
+        const int h = juce::jmin (keyH + 4, (col.getHeight() - 2 * gap) / 3);
+        for (size_t i = 0; i < muteButtons.size(); ++i)
+            muteButtons[i].setBounds (col.getX() + static_cast<int> (i % 2) * (w + gap), col.getY() + static_cast<int> (i / 2) * (h + gap), w, h);
+        tapButton.setBounds (col.getX(), col.getBottom() - h, col.getWidth(), h);
+    }
+
+    // Steps: swing and Clear in the panel's title row, the rows below.
+    {
+        auto titleRow = stepsPanel.reduced (m, 0).withTop (stepsPanel.getY() + 6).withHeight (keyH - 4);
+        clearButton.setBounds (titleRow.removeFromRight (96));
+        titleRow.removeFromRight (design::space_6);
+        swingUp.setBounds (titleRow.removeFromRight (40));
+        titleRow.removeFromRight (design::space_1);
+        swingLcdBox = titleRow.removeFromRight (64);
+        swingValue.setBounds (swingLcdBox.reduced (4, 3));
+        titleRow.removeFromRight (design::space_1);
+        swingDown.setBounds (titleRow.removeFromRight (40));
+        stepGrid->setBounds (stepsPanel.reduced (m, 0).withTrimmedTop (keyH + 8).withTrimmedBottom (m - 4));
     }
 }

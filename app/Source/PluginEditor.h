@@ -2,16 +2,21 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "Theme.h"
+#include "chanticleer/PadLayout.h"
+#include "chanticleer/StepSequencer.h"
+#include "chanticleer/TapTempo.h"
+
 #include <array>
 #include <memory>
 
 class ChanticleerProcessor;
 
-// Play mode, v0.1 step 3: the 4x4 pads from the screen sketch. Several fingers
-// at once, loudness by where the pad is hit (U1 to U4) and keyboard keys (U5).
-// Step 4 adds the transport and a step pattern grid on the right; the sections,
-// effects pad and mutes arrive in step 5.
-class ChanticleerEditor final : public juce::AudioProcessorEditor
+// Play mode (v0.1 steps 3 to 5), in the design system's "Hardware" look
+// (design/DESIGN.md, components/ScreenChanticleer.md): 4x4 pads, sections that
+// switch on the next bar with HOLD FILL, an effects XY pad, group mutes, tap
+// tempo, and the step rows of the section being shown.
+class ChanticleerEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
     explicit ChanticleerEditor (ChanticleerProcessor&);
@@ -26,18 +31,51 @@ public:
 private:
     class TapPad;
     class StepGrid;
+    class EffectsPad;
+    class HoldKey;
 
-    void updateClickButton();
+    void timerCallback() override;
+    void themeChanged();
     void updateTransport();
+    void updateSections();
     void toggleFullScreen();
+    void pressFill (bool down);
+    void tapTempo();
+    juce::String shownPatternName() const;
 
     ChanticleerProcessor& processor;
-    juce::TextButton clickButton, fullScreenButton, playButton, tempoDown, tempoUp, swingDown, swingUp, clearButton;
+    Theme theme;
+    HardwareLookAndFeel lookAndFeel { theme };
+    std::unique_ptr<juce::Drawable> mark;
+
+    // Top bar
+    std::array<juce::TextButton, 3> modeButtons;
+    juce::TextButton playButton, tempoDown, tempoUp, clickButton, fullScreenButton;
+    juce::Label tempoValue;
+
+    // Pads, sections, effects, mutes
     std::array<std::unique_ptr<TapPad>, 16> pads;
     std::array<bool, 16> keyHeld {};
-    juce::Label tempoValue, swingValue;
+    std::array<juce::TextButton, chanticleer::PatternBank::numSections> sectionButtons;
+    std::unique_ptr<HoldKey> fillButton;
+    std::unique_ptr<EffectsPad> effectsPad;
+    std::array<juce::TextButton, chanticleer::numDrumFamilies> muteButtons;
+    juce::TextButton tapButton;
+    chanticleer::TapTempo tapTempoCounter;
+
+    // Steps
+    juce::TextButton swingDown, swingUp, clearButton;
+    juce::Label swingValue;
     std::unique_ptr<StepGrid> stepGrid;
-    juce::Rectangle<int> tempoBox, swingBox, patternPanel;
+
+    // Footer
+    std::array<juce::TextButton, 3> appearanceButtons;
+
+    // Areas painted by the editor itself.
+    juce::Rectangle<int> header, lcdBox, padsPanel, sectionsPanel, effectsPanel, mutesPanel, stepsPanel, footer;
+    juce::Rectangle<int> wordmarkBox, chipBox, markBox, swingLcdBox;
+    bool blink = false;
+    int blinkCount = 0, lastLcdState = -2;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChanticleerEditor)
 };
