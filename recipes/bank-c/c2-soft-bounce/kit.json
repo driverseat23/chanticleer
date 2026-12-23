@@ -1,0 +1,75 @@
+{
+  "format": "chanticleer-kit",
+  "version": 1,
+  "id": "c2-soft-bounce",
+  "bank": "C",
+  "name": "Soft bounce",
+  "status": "approved 2026-12-23",
+  "groove_reference": {
+    "tempo": 126.0,
+    "swing": 0.58,
+    "velocity_jitter": 0.07
+  },
+  "render": {
+    "sample_rate": 48000,
+    "bit_depth": 24,
+    "channels": 1,
+    "peak_dbfs": -1.0
+  },
+  "pads": [
+    {
+      "pad": "kick",
+      "recipe": "kick.json",
+      "level_db": -2.0,
+      "choke_group": null
+    },
+    {
+      "pad": "tom-floor",
+      "recipe": "bass-808.json",
+      "level_db": -4.0,
+      "choke_group": "bass"
+    },
+    {
+      "pad": "clap",
+      "recipe": "clap.json",
+      "level_db": -6.0,
+      "choke_group": null
+    },
+    {
+      "pad": "rim",
+      "recipe": "snap.json",
+      "level_db": -8.0,
+      "choke_group": null
+    },
+    {
+      "pad": "hat-closed",
+      "recipe": "hat-closed.json",
+      "level_db": -15.0,
+      "choke_group": "hats"
+    },
+    {
+      "pad": "hat-open",
+      "recipe": "hat-open.json",
+      "level_db": -16.5,
+      "choke_group": "hats"
+    },
+    {
+      "pad": "shaker",
+      "recipe": "shaker.json",
+      "level_db": -17.0,
+      "choke_group": null
+    },
+    {
+      "pad": "tom-1",
+      "recipe": "nylon.json",
+      "level_db": -8.5,
+      "choke_group": null
+    },
+    {
+      "pad": "perc",
+      "recipe": "knock.json",
+      "level_db": -8.0,
+      "choke_group": null
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c2-soft-bounce/kick",
+  "name": "Kick",
+  "pad": "kick",
+  "model": "punch_kick",
+  "seed": 3201,
+  "params": {
+    "start_hz": 190.0,
+    "end_hz": 55.0,
+    "pitch_ms": 30.0,
+    "decay_ms": 115.0,
+    "click_level": 0.3,
+    "drive": 3.2,
+    "length_ms": 850
+  },
+  "chain": [
+    {
+      "stage": "warm_tape",
+      "drive": 1.8,
+      "lp_hz": 7000.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.35,
+      "decay_pct": 6.0
+    }
+  }
+}
