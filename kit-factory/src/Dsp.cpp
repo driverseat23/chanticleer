@@ -315,4 +315,57 @@ void add (Signal& into, const Signal& other, double gain)
         into[i] += gain * other[i];
 }
 
+void fft (std::vector<Complex>& a)
+{
+    const std::size_t n = a.size();
+    for (std::size_t i = 1, j = 0; i < n; ++i)
+    {
+        std::size_t bit = n >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) std::swap (a[i], a[j]);
+    }
+    for (std::size_t len = 2; len <= n; len <<= 1)
+    {
+        const Complex w = std::polar (1.0, -2.0 * pi / static_cast<double> (len));
+        for (std::size_t i = 0; i < n; i += len)
+        {
+            Complex wn (1.0, 0.0);
+            for (std::size_t k = 0; k < len / 2; ++k)
+            {
+                const auto u = a[i + k], v = a[i + k + len / 2] * wn;
+                a[i + k] = u + v;
+                a[i + k + len / 2] = u - v;
+                wn *= w;
+            }
+        }
+    }
+}
+
+Signal convolve (const Signal& x, const Signal& response)
+{
+    std::size_t size = 1;
+    while (size < x.size() + response.size()) size <<= 1;
+
+    // Both real signals share one transform, one in each half of the complex numbers.
+    std::vector<Complex> z (size, Complex (0.0, 0.0));
+    for (std::size_t i = 0; i < x.size(); ++i) z[i] = Complex (x[i], 0.0);
+    for (std::size_t i = 0; i < response.size(); ++i) z[i] += Complex (0.0, response[i]);
+    fft (z);
+
+    // Product of the two spectra, conjugated so that a forward transform inverts it.
+    std::vector<Complex> product (size);
+    for (std::size_t k = 0; k < size; ++k)
+    {
+        const Complex a = z[k], b = std::conj (z[(size - k) % size]);
+        product[k] = std::conj ((a * a - b * b) * Complex (0.0, -0.25));
+    }
+    fft (product);
+
+    Signal y (x.size());
+    for (std::size_t i = 0; i < y.size(); ++i)
+        y[i] = product[i].real() / static_cast<double> (size);
+    return y;
+}
+
 } // namespace chanticleer::kitfactory

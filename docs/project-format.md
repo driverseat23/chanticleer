@@ -20,7 +20,7 @@ can't read. The rules:
 {
   "format": "Chanticleer song",
   "formatVersion": 1,
-  "kit": "a3-analog-box",
+  "kit": "a3-grey-cathedral",
   "tempo": 120.0,
   "swing": 0.5,
   "sections": {

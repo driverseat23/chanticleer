@@ -4,6 +4,8 @@
 add_library(chanticleer_kitfactory STATIC
     src/Dsp.cpp
     src/Models.cpp
+    src/AcousticModels.cpp
+    src/NumpyRandom.cpp
 )
 target_include_directories(chanticleer_kitfactory PUBLIC include)
 if(MSVC)

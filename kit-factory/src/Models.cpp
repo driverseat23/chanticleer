@@ -1,5 +1,7 @@
 #include "chanticleer/kitfactory/Models.h"
 
+#include "chanticleer/kitfactory/AcousticModels.h"
+
 #include <algorithm>
 #include <cmath>
 #include <complex>
@@ -21,6 +23,14 @@ const std::vector<double>& Recipe::list (const std::string& name) const
     const auto it = lists.find (name);
     if (it == lists.end())
         throw std::invalid_argument (id + ": missing list parameter " + name);
+    return it->second;
+}
+
+double Stage::number (const std::string& key) const
+{
+    const auto it = numbers.find (key);
+    if (it == numbers.end())
+        throw std::invalid_argument (name + ": missing setting " + key);
     return it->second;
 }
 
@@ -222,39 +232,15 @@ Signal pingedRim (const Recipe& r, const DriftFactors& d, Rng& rng)
 
     return analogOut (out, 1.2, 0.05, r.number ("lp_hz"), rng);
 }
-
-//==============================================================================
-void fft (std::vector<std::complex<double>>& a)
-{
-    const std::size_t n = a.size();
-    for (std::size_t i = 1, j = 0; i < n; ++i)
-    {
-        std::size_t bit = n >> 1;
-        for (; j & bit; bit >>= 1) j ^= bit;
-        j ^= bit;
-        if (i < j) std::swap (a[i], a[j]);
-    }
-    for (std::size_t len = 2; len <= n; len <<= 1)
-    {
-        const std::complex<double> w = std::polar (1.0, -2.0 * pi / static_cast<double> (len));
-        for (std::size_t i = 0; i < n; i += len)
-        {
-            std::complex<double> wn (1.0, 0.0);
-            for (std::size_t k = 0; k < len / 2; ++k)
-            {
-                const auto u = a[i + k], v = a[i + k + len / 2] * wn;
-                a[i + k] = u + v;
-                a[i + k + len / 2] = u - v;
-                wn *= w;
-            }
-        }
-    }
-}
 } // namespace
 
 //==============================================================================
-bool isSupportedModel (const std::string& model)
+bool isSupported (const Recipe& recipe)
 {
+    const auto& model = recipe.model;
+    if (isAcousticModel (model))
+        return std::all_of (recipe.chain.begin(), recipe.chain.end(), [] (const Stage& s) { return isAcousticStage (s.name); });
+
     return model == "analog_snare" || model == "analog_hat"
         || model == "pinged_resonator_kick" || model == "pinged_resonator_rim";
 }
@@ -263,6 +249,9 @@ Signal renderRecipe (const Recipe& recipe, int roundRobin)
 {
     if (roundRobin < 0)
         throw std::invalid_argument ("round robin must be 0 or more");
+
+    if (isAcousticModel (recipe.model))
+        return renderAcoustic (recipe, roundRobin);
 
     Rng rng (recipe.seed + 1000ULL * static_cast<std::uint64_t> (roundRobin));
     const auto& m = recipe.model;

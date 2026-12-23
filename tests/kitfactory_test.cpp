@@ -2,6 +2,7 @@
 // basic shape of each A3 sound.
 
 #include "chanticleer/kitfactory/Models.h"
+#include "chanticleer/kitfactory/NumpyRandom.h"
 
 #include <cmath>
 #include <cstdio>
@@ -64,6 +65,28 @@ Recipe rimA3()
     r.drift = Drift { 1.0, 4.0, 5.0 };
     return r;
 }
+// Short versions of the new A3's models, through its gated hall.
+Recipe cathedral (const char* model)
+{
+    Recipe r;
+    r.id = std::string ("test/") + model; r.model = model; r.seed = 131;
+    r.numbers = { { "head_seed", 131.0 }, { "f0_hz", 96.0 }, { "glide", 0.27 }, { "glide_ms", 62.0 }, { "fade_db_s", 34.0 },
+                  { "overtone_fade", 2.6 }, { "skin_modes", 20.0 }, { "skin_db", -15.0 }, { "skin_top_hz", 5200.0 },
+                  { "stick_level", 0.42 }, { "stick_ms", 2.2 }, { "wire_level", 0.62 }, { "wire_hold_ms", 55.0 }, { "wire_ms", 62.0 },
+                  { "metal_seed", 81.0 }, { "modes", 40.0 }, { "lo_hz", 1900.0 }, { "hi_hz", 6800.0 }, { "spread_db", 4.0 },
+                  { "tick_level", 1.4 }, { "splash_level", 0.5 }, { "splash_ms", 9.0 }, { "wash_level", 0.4 }, { "wash_ms", 42.0 },
+                  { "strike_level", 0.6 }, { "bars", 26.0 }, { "strikes", 10.0 }, { "spread_ms", 200.0 }, { "overtone_db", -13.0 },
+                  { "length_ms", 500.0 } };
+    r.lists = { { "ratios", { 1.0, 1.52 } }, { "gains_db", { 0.0, -9.0 } }, { "skin_fade_db_s", { 70.0, 240.0 } },
+                { "stick_hz", { 1100.0, 9000.0 } }, { "wire_hz", { 1700.0, 10500.0 } },
+                { "tilt_hz", { 1000.0, 9000.0 } }, { "tilt_db", { -6.0, 0.0 } }, { "bloom_ms", { 4.0, 30.0 } } };
+    if (r.model == "bronze_cymbal" || r.model == "bronze_crash")
+        r.lists["fade_db_s"] = { 60.0, 90.0 };
+    r.chain = { Stage { "gated_hall", { { "gate_mix", 0.5 }, { "gate_ms", 200.0 }, { "hall_mix", 0.15 }, { "hall_s", 0.5 },
+                                        { "crush", 0.5 }, { "drive", 1.7 }, { "lp_hz", 8500.0 } } } };
+    r.drift = Drift { 0.25, 5.0, 0.0 };
+    return r;
+}
 } // namespace
 
 int main()
@@ -109,7 +132,43 @@ int main()
         check (std::abs (sum / n) < 0.01 && std::abs (sumSq / n - 1.0) < 0.02, "normal numbers have mean 0 and spread 1");
     }
 
-    // Every A3 sound: right length, peak at -1 dBFS, deterministic (T2), and round robins differ.
+    // The numpy-compatible numbers are exactly numpy's (values printed by numpy).
+    {
+        NumpyRandom r (131);
+        check (r.random() == 0.6464635302465336, "numpy random()");
+        check (near (r.normal(), 1.247876728431714, 1e-12), "numpy standard_normal()");
+        check (near (r.normal (1.0, 2.0), -0.21677941103522946, 1e-12), "numpy normal()");
+        check (r.integer (26) == 24 && r.integer (26) == 3 && r.integer (26) == 9, "numpy integers()");
+        check (near (r.uniform (2.0, 3.0), 2.9855473593187902, 1e-12), "numpy uniform()");
+        check (near (NumpyRandom (9001).normals (200000).back(), 1.1939544859998652, 1e-12), "numpy's 200000th number");
+    }
+
+    // Reverb: a single click through a response gives the response back, delayed.
+    {
+        Signal click (100, 0.0);
+        click[10] = 2.0;
+        const auto y = convolve (click, { 0.5, -0.25, 0.125 });
+        check (y.size() == click.size() && near (y[9], 0.0, 1e-12) && near (y[10], 1.0, 1e-12)
+               && near (y[11], -0.5, 1e-12) && near (y[12], 0.25, 1e-12) && near (y[13], 0.0, 1e-12), "convolution");
+    }
+
+    // The new A3's models: supported, right length and peak, deterministic, and round robins differ.
+    for (const auto* model : { "drum_head", "wired_snare", "bronze_cymbal", "bronze_crash", "wind_chimes" })
+    {
+        const auto r = cathedral (model);
+        const auto x = renderRecipe (r, 0);
+        bool finite = true;
+        for (const double v : x) finite = finite && std::isfinite (v);
+        check (isSupported (r) && finite && x.size() == samplesFor (500.0) && near (peak (x), std::pow (10.0, -1.0 / 20.0), 1e-9), model);
+        check (x == renderRecipe (r, 0) && x != renderRecipe (r, 1), "the same hit repeats exactly and round robins differ");
+    }
+    {
+        auto r = cathedral ("bronze_cymbal");
+        r.chain[0].name = "old_record";
+        check (! isSupported (r), "a recipe with an unported stage is not supported");
+    }
+
+    // Every sound of the retired A3 (analog box): right length, peak at -1 dBFS, deterministic (T2), and round robins differ.
     {
         const double target = std::pow (10.0, -1.0 / 20.0);
         const Recipe recipes[] = { kickA3(), snareA3(), hatA3(), rimA3() };

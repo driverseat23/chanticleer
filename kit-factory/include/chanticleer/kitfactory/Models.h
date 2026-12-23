@@ -8,8 +8,8 @@
 namespace chanticleer::kitfactory
 {
 
-// True if this renderer knows the recipe's model.
-bool isSupportedModel (const std::string& model);
+// True if this renderer knows the recipe's model and every stage it plays through.
+bool isSupported (const Recipe& recipe);
 
 // Renders one round robin (0-based) of a recipe: mono, 48 kHz, peak at -1 dBFS.
 // Round robin k uses seed + 1000 k (format v1). Throws std::invalid_argument for

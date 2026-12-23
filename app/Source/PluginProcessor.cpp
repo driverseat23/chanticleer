@@ -3,12 +3,16 @@
 #include "KitLoader.h"
 
 ChanticleerProcessor::ChanticleerProcessor()
-    : AudioProcessor (BusesProperties().withOutput ("Main", juce::AudioChannelSet::stereo(), true))
+    : ChanticleerProcessor (loadFactoryKit())
+{
+}
+
+ChanticleerProcessor::ChanticleerProcessor (std::unique_ptr<chanticleer::DrumKit> kitToPlay)
+    : AudioProcessor (BusesProperties().withOutput ("Main", juce::AudioChannelSet::stereo(), true)),
+      kit (std::move (kitToPlay))
 {
     // The click is a metronome now: it starts off, and the window switches it on.
     clickRunning.store (false);
-
-    kit = loadFactoryKit();
 
     std::fill (std::begin (padForNote), std::end (padForNote), -1);
     std::fill (std::begin (kitPadForSlot), std::end (kitPadForSlot), -1);

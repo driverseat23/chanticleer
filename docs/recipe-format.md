@@ -83,8 +83,9 @@ Folder names: `bank-<letter>/<kit id>/`. File names are lowercase with hyphens.
 | `bronze_crash` | New A3 crash | Hundreds of ringing modes whose shimmer blooms after the hit |
 | `wind_chimes` | New A3 chimes | Random knocks on small metal tubes, each a pair of nearly equal tones |
 
-The Bank C and new A3 (`a3-grey-cathedral`) models exist in the Python reference only; the C++ Kit Factory skips them
-until they are ported (v0.4).
+The C++ Kit Factory renders the retired A3's models and all of the new A3's (`a3-grey-cathedral`), including
+the `gated_hall` stage. The `modal_*` and Bank C models exist in the Python reference only; the C++ tool skips
+recipes that use them, or a stage it doesn't know, until they are ported (v0.4).
 
 ## Chain stages (v1)
 
@@ -106,7 +107,9 @@ until they are ported (v0.4).
 `python prototypes/render_recipes.py` renders every kit to `out/` and prints a
 SHA-256 per file. The same recipe and seed must always give byte-identical
 files on the same renderer (test T2). The Python renderer is the reference;
-the C++ Kit Factory is checked against its measurements (test T3).
+the C++ Kit Factory is checked against its measurements (test T3). For the new A3's
+models the C++ tool draws the same random numbers as numpy (`NumpyRandom`), so its
+renders match the reference to within one step of the 24-bit file.
 
 ## Changing the format
 
