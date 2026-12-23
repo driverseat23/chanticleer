@@ -37,15 +37,11 @@ HAT = {"model": "bronze_cymbal", "metal_seed": 97, "lo_hz": 400.0, "hi_hz": 1450
 
 RECIPE = {
     "sounds": {
-        # Version 2: Matteo found the first kick weak and the first rim not good. The kick now
-        # drops from a firm 125 Hz to 50 Hz and is saturated, so its body is heard, not only felt.
-        "kick": {"model": "sub_drum", "seed": 2411, "head_seed": 2411, "f0_hz": 82.0, "glide": 0.55, "glide_ms": 26.0,
-                 "fade_db_s": 62.0, "ratios": [1.0, 1.6, 2.35, 3.2], "gains_db": [0, -4, -9, -14], "overtone_fade": 1.4,
-                 "skin_modes": 80, "skin_db": -18.0, "skin_top_hz": 3600.0, "skin_fade_db_s": [120, 260],
-                 "stick_level": 0.6, "stick_ms": 3.5, "stick_hz": [900.0, 4200.0], "head_level": 1.25, "sub_hz": 51.0,
-                 "sub_glide": 1.45, "sub_glide_ms": 58.0, "sub_hold_ms": 80.0, "sub_ms": 120.0, "sub_drive": 6.0,
-                 "sub_lp_hz": 2600.0, "length_ms": 1200, "level_db": -1.5,
-                 "stage": dub(spring_mix=0.03, drive=6.0, lp_hz=6500.0)},
+        # Version 3: Matteo asked for a lower kick with a body closer to a TR-808 (which sits at 49.5 Hz)
+        "kick": {"model": "circuit_808", "seed": 2421, "f0_hz": 46.0, "attack_ratio": 2.7, "attack_ms": 6.0,
+                 "pulse_ms": 1.0, "second_knock": 0.35, "sigh": 0.13, "sigh_ms": 75.0, "ring_ms": 290.0,
+                 "drive": 1.5, "bias": 0.12, "click_level": 0.16, "tone_hz": 2600.0, "length_ms": 2200,
+                 "level_db": -1.0, "stage": dub(spring_mix=0.015, drive=0.9, lp_hz=7000.0)},
         "rim": {"model": "cross_stick", "seed": 2412, "wood_seed": 2412, "contact_ms": 0.28, "bounce_ms": 2.6,
                 "bounce_level": 0.3, "stick_hz": [545.0, 1180.0, 1765.0, 2890.0], "stick_db": [-5, 0, -2, -7],
                 "stick_modes": 45, "crowd_db": -17.0, "stick_ms": 26.0, "damping_hz": 1500.0,
@@ -79,7 +75,7 @@ RECIPE = {
                  "grain_db": -26.0, "grain_ms": 4.0, "click_level": 0.2, "length_ms": 4200, "level_db": -8.0,
                  "stage": dub(echo_mix=0.55, feedback=0.6, spring_mix=0.30, spring_s=2.2)},
     },
-    "chokes": {"hat-closed": "hats", "hat-open": "hats"},
+    "chokes": {"hat-closed": "hats", "hat-open": "hats", "kick": "kick"},
     "drift": {"tune_pct": 0.3, "decay_pct": 5.0},
     "groove": {"tempo": 84.0, "swing": 0.55, "lay_back_ms": 8.0, "velocity_jitter": 0.07, "seed": 24},
 }

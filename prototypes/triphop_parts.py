@@ -37,6 +37,34 @@ def sub_drum(p, n, tune, dec, rng):
     return p["head_level"] * head + c1.lowpass(tone, p["sub_lp_hz"])
 
 
+def circuit_808(p, n, tune, dec, rng):
+    """The bass drum of the Roland TR-808, after K. J. Werner's study of its circuit
+    (DAFx 2014). A 1 ms pulse knocks a resonant filter, which then rings by itself as
+    an almost pure low tone. For the first 6 ms the circuit is tuned more than an
+    octave higher, which makes the thump; a second small knock follows as it lets go;
+    then the pitch "sighs" down by a couple of semitones while the tone dies away."""
+    t = np.arange(n) / SR
+    push = np.zeros(n)
+    push[: int(SR * p["pulse_ms"] / 1000)] = 1.0
+    push = c1.lowpass(push, 3000, 1)
+    high = int(SR * p["attack_ms"] / 1000)
+    push[high:] -= p["second_knock"] * push[: n - high]
+    settle = 1 / (1 + np.exp(np.minimum((t * 1000 - p["attack_ms"]) / 0.5, 60)))  # 1 during the attack, then 0
+    f = p["f0_hz"] * tune * (1 + p["sigh"] * np.exp(-t * 1000 / p["sigh_ms"]) + (p["attack_ratio"] - 1) * settle)
+    g = np.tan(np.pi * f / SR)
+    k = 1 / (np.pi * f * p["ring_ms"] * dec / 1000)
+    out, a, b = np.empty(n), 0.0, 0.0
+    for i in range(n):  # a band-pass filter whose tuning moves while it rings
+        v = (a + g[i] * (push[i] - b)) / (1 + g[i] * (g[i] + k[i]))
+        low = b + g[i] * v
+        a, b = 2 * v - a, 2 * low - b
+        out[i] = v
+    # The amplifier rounds off the loud start, so the first moments carry overtones
+    body = c1.clip(c1.unit(out), p["drive"], p["bias"])
+    click = c1.unit(c1.lowpass(highpass(push, 150, 1), p["tone_hz"], 1))
+    return c1.unit(body) + p["click_level"] * click
+
+
 def struck_wood(p, n, tune, dec, rng):
     """Wood on wood or on a metal rim: a few clear tones, two dozen tiny ones that
     vanish within milliseconds, and the click of the contact itself."""
@@ -223,7 +251,7 @@ def dub_stage(x, s, rng):
 
 # ---------------------------------------------------------------- kits
 
-MODELS = {"sub_drum": sub_drum, "struck_wood": struck_wood, "jingles": jingles, "cross_stick": cross_stick,
+MODELS = {"circuit_808": circuit_808, "sub_drum": sub_drum, "struck_wood": struck_wood, "jingles": jingles, "cross_stick": cross_stick,
           "drum_head": a3n.drum, "wired_snare": a3n.snare, "bronze_cymbal": cymbal,
           "bronze_crash": a3n.crash, "body_clap": c2.clap, "bead_shaker": c2.shaker}
 
