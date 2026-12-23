@@ -89,7 +89,7 @@ int main()
     {
         ChanticleerProcessor processor;
         const auto* kit = processor.getKit();
-        check (kit != nullptr && kit->pads.size() == 5, "kit A3 loads with five pads");
+        check (kit != nullptr && kit->id == "a3-grey-cathedral" && kit->pads.size() == 11, "kit A3 loads with eleven pads");
         if (kit != nullptr)
         {
             bool allFour = true;
@@ -415,6 +415,29 @@ int main()
         check (processor.getCountInBeat() == 0 && processor.isRecordingActive(), "REC while playing starts at once");
         processor.setRecording (false);
         check (processor.isPlaying() && processor.isClickRunning(), "REC again keeps the music and your metronome");
+    }
+
+    // A song made with another kit keeps its steps, even for pads this kit has no sound for.
+    {
+        ChanticleerProcessor processor;
+        check (processor.getKit() != nullptr && processor.getKit()->findPad ("rim") < 0, "kit A3 has no rim");
+        processor.getPattern (0).set (14, 4, { 0.7f, true });
+        const auto song = processor.getSong();
+        ChanticleerProcessor reopened;
+        check (reopened.setSong (song).wasOk(), "a song with rim steps opens");
+        const auto rim = reopened.getPattern (0).get (14, 4);
+        check (rim.isOn() && rim.accent && juce::JSON::toString (reopened.getSong()) == juce::JSON::toString (song), "its rim steps are kept");
+
+        reopened.prepareToPlay (48000.0, 480);
+        reopened.setPlaying (true);
+        juce::AudioBuffer<float> buffer (2, 480);
+        bool silent = true;
+        for (int block = 0; block < 200; ++block)
+        {
+            reopened.processBlock (buffer, midi);
+            silent = silent && isSilent (buffer);
+        }
+        check (silent, "and they play as silence");
     }
 
     // Every key fits in the window at its smallest and at a laptop's size.

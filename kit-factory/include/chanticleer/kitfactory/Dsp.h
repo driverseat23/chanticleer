@@ -5,6 +5,7 @@
 // (prototypes/), so the C++ renders measure the same (test T3).
 // Not for the real-time audio thread: these allocate freely.
 
+#include <complex>
 #include <cstdint>
 #include <vector>
 
@@ -62,6 +63,8 @@ void scale (Signal& x, double gain);
 void normalisePeak (Signal& x, double targetPeak = 1.0);
 void fadeOutEnd (Signal& x, double fadeSeconds = 0.005);
 void add (Signal& into, const Signal& other, double gain = 1.0);
+void fft (std::vector<std::complex<double>>& a);        // in place; the length must be a power of two
+Signal convolve (const Signal& x, const Signal& response); // reverb: as long as x, the rest is cut
 std::size_t samplesFor (double lengthMs);               // int(SR * ms / 1000), as in Python
 
 } // namespace chanticleer::kitfactory

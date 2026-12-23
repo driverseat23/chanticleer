@@ -38,9 +38,10 @@ The Kit Factory turns the recipes in `recipes/` into WAV files. After a build:
 
     build\kit-factory\ChanticleerKitFactory_artefacts\Release\ChanticleerKitFactory.exe recipes out --round-robins
 
-The WAVs land in `out/<kit id>/` (Git ignores them). Kit A3 is ported to C++ so far;
-kit B1 still renders only with the Python reference. Every GitHub build also renders
-kit A3, checks it against the Python reference (test T3), and offers the WAVs as the
+The WAVs land in `out/<kit id>/` (Git ignores them). The new A3 (`a3-grey-cathedral`,
+the kit in the app) and the retired A3 (`a3-analog-box`) are ported to C++ so far; B1
+and Bank C still render only with the Python reference. Every GitHub build also renders
+both A3 kits, checks them against the Python reference (test T3), and offers the WAVs as the
 `Kit-A3-renders` download.
 
 ## A note on the offline rule

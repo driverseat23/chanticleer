@@ -56,6 +56,20 @@ Recipe parseRecipe (const juce::File& file)
         }
     }
 
+    if (auto* chain = json.getProperty ("chain", juce::var()).getArray())
+    {
+        for (const auto& step : *chain)
+        {
+            Stage stage;
+            stage.name = getString (step, "stage").toStdString();
+            if (auto* settings = step.getDynamicObject())
+                for (const auto& p : settings->getProperties())
+                    if (p.value.isDouble() || p.value.isInt() || p.value.isInt64())
+                        stage.numbers[p.name.toString().toStdString()] = static_cast<double> (p.value);
+            r.chain.push_back (stage);
+        }
+    }
+
     const auto variations = json.getProperty ("variations", juce::var());
     r.roundRobins = juce::jmax (1, static_cast<int> (variations.getProperty ("round_robins", 1)));
     const auto drift = variations.getProperty ("drift", juce::var());
@@ -144,9 +158,9 @@ int run (const juce::StringArray& args)
             for (const auto& pad : *pads)
             {
                 const auto recipe = parseRecipe (kitFile.getSiblingFile (getString (pad, "recipe")));
-                if (! isSupportedModel (recipe.model))
+                if (! isSupported (recipe))
                 {
-                    std::cerr << "Skipping " << recipe.id << ": model " << recipe.model << " is not ported to C++ yet\n";
+                    std::cerr << "Skipping " << recipe.id << ": its model (" << recipe.model << ") or a stage in its chain is not ported to C++ yet\n";
                     continue;
                 }
 
