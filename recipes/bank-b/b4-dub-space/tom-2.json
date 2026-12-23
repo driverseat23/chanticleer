@@ -1,0 +1,63 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "b4-dub-space/tom-2",
+  "name": "Low hand drum",
+  "pad": "tom-2",
+  "model": "drum_head",
+  "seed": 2409,
+  "params": {
+    "head_seed": 2409,
+    "f0_hz": 163.0,
+    "glide": 0.07,
+    "glide_ms": 22.0,
+    "fade_db_s": 72.0,
+    "ratios": [
+      1.0,
+      1.98,
+      2.86,
+      3.7
+    ],
+    "gains_db": [
+      0,
+      -11,
+      -14,
+      -19
+    ],
+    "overtone_fade": 2.0,
+    "skin_modes": 60,
+    "skin_db": -19.0,
+    "skin_top_hz": 4200.0,
+    "skin_fade_db_s": [
+      170,
+      330
+    ],
+    "stick_level": 0.32,
+    "stick_ms": 3.5,
+    "stick_hz": [
+      600.0,
+      3500.0
+    ],
+    "length_ms": 1800
+  },
+  "chain": [
+    {
+      "stage": "dub_desk",
+      "drive": 1.6,
+      "echo_mix": 0.0,
+      "echo_ms": 535.7,
+      "feedback": 0.55,
+      "echo_lp_hz": 2600.0,
+      "spring_mix": 0.14,
+      "spring_s": 1.6,
+      "lp_hz": 8500.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}

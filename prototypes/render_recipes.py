@@ -93,12 +93,13 @@ PROTOTYPE_MODELS = {
     "drum_head": a3n.drum, "wired_snare": a3n.snare, "bronze_crash": a3n.crash,
     "wind_chimes": a3n.chimes,
     "sub_drum": trip.sub_drum, "struck_wood": trip.struck_wood, "jingles": trip.jingles,
+    "circuit_808": trip.circuit_808, "cross_stick": trip.cross_stick,
 }
 PROTOTYPE_STAGES = {
     "toy": c1.toy_stage, "warm_tape": c2.tape_stage, "chop": c3.chop_stage,
     "old_record": c3.record_stage, "haze": c4.haze_stage,
     "gated_hall": a3n.hall_stage,
-    "dusty_sampler": trip.dusty_stage, "blown_amp": trip.amp_stage,
+    "dusty_sampler": trip.dusty_stage, "blown_amp": trip.amp_stage, "dub_desk": trip.dub_stage,
 }
 
 
