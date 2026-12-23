@@ -3,12 +3,16 @@
 #include "KitLoader.h"
 
 ChanticleerProcessor::ChanticleerProcessor()
-    : AudioProcessor (BusesProperties().withOutput ("Main", juce::AudioChannelSet::stereo(), true))
+    : ChanticleerProcessor (loadFactoryKit())
+{
+}
+
+ChanticleerProcessor::ChanticleerProcessor (std::unique_ptr<chanticleer::DrumKit> kitToPlay)
+    : AudioProcessor (BusesProperties().withOutput ("Main", juce::AudioChannelSet::stereo(), true)),
+      kit (std::move (kitToPlay))
 {
     // The click is a metronome now: it starts off, and the window switches it on.
     clickRunning.store (false);
-
-    kit = loadFactoryKit();
 
     std::fill (std::begin (padForNote), std::end (padForNote), -1);
     std::fill (std::begin (kitPadForSlot), std::end (kitPadForSlot), -1);
@@ -156,7 +160,14 @@ void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
     float* out = buffer.getWritePointer (0);
 
-    sequencer.setMetre (bank.metre.load());
+    const int metreNow = bank.metre.load();
+    sequencer.setMetre (metreNow);
+    {
+        // The metronome on its own, while stopped, counts the same way.
+        const auto& metre = chanticleer::metres[static_cast<size_t> (metreNow)];
+        click.setBeatsPerBar (metre.accentEvery / metre.stepsPerClick);
+        click.setClicksPerBeat (chanticleer::StepSequencer::stepsPerBeat / metre.stepsPerClick);
+    }
 
     // Transport: Play starts the pattern from step 1, with the click on its beats.
     const bool isPlayingNow = playing.load();
@@ -285,7 +296,7 @@ void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             click.render (clickOut + at, beat.offset - at);
             at = beat.offset;
             if (clickOn || beat.countIn) // the count-in is always heard
-                click.trigger (beat.firstOfBar);
+                click.trigger (beat.accented);
         }
         click.render (clickOut + at, numSamples - at);
         wasRunning = false;

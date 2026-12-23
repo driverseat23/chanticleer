@@ -107,7 +107,7 @@ int main()
         const auto processorOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
         auto& processor = *processorOwner;
         const auto* kit = processor.getKit();
-        check (kit != nullptr && kit->pads.size() == 5, "kit A3 loads with five pads");
+        check (kit != nullptr && kit->id == "a3-grey-cathedral" && kit->pads.size() == 11, "kit A3 loads with eleven pads");
         if (kit != nullptr)
         {
             bool allFour = true;
@@ -452,6 +452,31 @@ int main()
         check (processor.isPlaying() && processor.isClickRunning(), "REC again keeps the music and your metronome");
     }
 
+    // A song made with another kit keeps its steps, even for pads this kit has no sound for.
+    {
+        const auto processorOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
+        auto& processor = *processorOwner;
+        check (processor.getKit() != nullptr && processor.getKit()->findPad ("rim") < 0, "kit A3 has no rim");
+        processor.getPattern (0).set (14, 4, { 0.7f, true });
+        const auto song = processor.getSong();
+        const auto reopenedOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
+        auto& reopened = *reopenedOwner;
+        check (reopened.setSong (song).wasOk(), "a song with rim steps opens");
+        const auto rim = reopened.getPattern (0).get (14, 4);
+        check (rim.isOn() && rim.accent && juce::JSON::toString (reopened.getSong()) == juce::JSON::toString (song), "its rim steps are kept");
+
+        reopened.prepareToPlay (48000.0, 480);
+        reopened.setPlaying (true);
+        juce::AudioBuffer<float> buffer (2, 480);
+        bool silent = true;
+        for (int block = 0; block < 200; ++block)
+        {
+            reopened.processBlock (buffer, midi);
+            silent = silent && isSilent (buffer);
+        }
+        check (silent, "and they play as silence");
+    }
+
     // Every key fits in the window at its smallest and at a laptop's size.
     {
         juce::ScopedJuceInitialiser_GUI gui;
@@ -480,6 +505,47 @@ int main()
                     }
             }
             check (fits, "every key has its own place in the window");
+        }
+    }
+
+    // The metronome follows the metre, both on its own and with the beat, also when the
+    // metre changes while it runs. Heard in the output: accents are the louder clicks.
+    for (const bool withBeat : { false, true })
+    {
+        const auto processorOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
+        auto& processor = *processorOwner;
+        processor.prepareToPlay (48000.0, 480);
+        processor.setTempo (100.0); // a step is 7200 samples, 15 blocks
+        processor.setClickRunning (true);
+        processor.setPlaying (withBeat);
+        juce::AudioBuffer<float> buffer (2, 480);
+
+        const int accentSteps[] = { 16, 3, 6, 5, 7 };
+        for (int metre : { 3, 1, 4, 2, 0, 3 })
+        {
+            processor.setMetre (metre);
+            std::vector<int> clicks, accents; // in steps
+            for (int step = 0; step < 100; ++step)
+            {
+                float peak = 0.0f;
+                for (int block = 0; block < 15; ++block)
+                {
+                    processor.processBlock (buffer, midi);
+                    peak = juce::jmax (peak, buffer.getMagnitude (0, 0, 480));
+                }
+                if (peak > 0.2f)
+                    clicks.push_back (step);
+                if (peak > 0.42f)
+                    accents.push_back (step);
+            }
+            const int apart = metre == 0 ? 4 : 1;
+            // The first few after a change may finish the old count.
+            bool right = clicks.size() >= static_cast<size_t> (100 / apart - 5) && accents.size() >= 5;
+            for (size_t i = 2; i < clicks.size(); ++i)
+                right = right && clicks[i] - clicks[i - 1] == apart;
+            for (size_t i = 2; i < accents.size(); ++i)
+                right = right && accents[i] - accents[i - 1] == accentSteps[metre];
+            check (right, withBeat ? "the metronome follows the metre with the beat" : "the metronome follows the metre on its own");
         }
     }
 

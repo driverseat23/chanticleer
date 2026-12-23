@@ -55,16 +55,20 @@ private:
     std::atomic<int> length { 16 };
 };
 
-// The metres of S4. Steps are always sixteenths; the click falls on quarters, or on
-// eighths in 6/8 and 7/8.
+// The metres of S4. Steps are always sixteenths. A bar is a row of the grid, in blocks:
+// in 4/4 a block is a beat, with one click, and the bar's first is accented. In the
+// others a block's first step is accented, and every step is a count, so 5/4 counts
+// 1 to 5 in each block.
 struct Metre
 {
     const char* name;
     int stepsPerBar;
+    int stepsPerBlock;
     int stepsPerClick;
+    int accentEvery; // steps
 };
 
-inline constexpr std::array<Metre, 5> metres { { { "4/4", 16, 4 }, { "3/4", 12, 4 }, { "6/8", 12, 2 }, { "5/4", 20, 4 }, { "7/8", 14, 2 } } };
+inline constexpr std::array<Metre, 5> metres { { { "4/4", 16, 4, 4, 16 }, { "3/4", 12, 3, 1, 3 }, { "6/8", 12, 6, 1, 6 }, { "5/4", 20, 5, 1, 5 }, { "7/8", 14, 7, 1, 7 } } };
 
 // The patterns of a song: every section has two variations, A and B (S5), and there is
 // one fill. A part is one variation of one section: section x 2, plus 1 for B. The
@@ -98,7 +102,7 @@ public:
     struct Beat
     {
         int offset;
-        bool firstOfBar;
+        bool accented;
         bool countIn;
     };
 
@@ -128,7 +132,7 @@ public:
     // already heard, so the step does not sound again until the loop comes round.
     void recordHit (int pad, float velocity, double samplesAgo) noexcept;
 
-    // Clicks left in the count-in (4, 3, 2, 1 in 4/4), or 0 when it is over.
+    // Blocks left in the count-in (4, 3, 2, 1 in 4/4), or 0 when it is over.
     int getCountInBeat() const noexcept;
 
     // Finds the hits and beats inside the next numSamples samples, in time order.

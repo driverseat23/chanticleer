@@ -72,8 +72,13 @@ jobs:
           if ($hits) { $hits; Write-Error "Network code found (CLAUDE.md rule 1)"; exit 1 }
           "No network code in core/, app/, kit-factory/ or tests/."
 
-      - name: Render kit A3 with the C++ Kit Factory
-        run: build/kit-factory/ChanticleerKitFactory_artefacts/Release/ChanticleerKitFactory.exe recipes out --kit a3-analog-box --round-robins --metrics out/a3-cpp-metrics.json
+      - name: Render the ported kits with the C++ Kit Factory
+        shell: pwsh
+        run: |
+          foreach ($kit in "a3-grey-cathedral", "a3-analog-box") {
+            build/kit-factory/ChanticleerKitFactory_artefacts/Release/ChanticleerKitFactory.exe recipes out --kit $kit --round-robins --metrics "out/$kit-cpp-metrics.json" | Out-Null
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
 
       - name: Set up Python for the reference renderer
         uses: actions/setup-python@v6
@@ -84,10 +89,12 @@ jobs:
         shell: pwsh
         run: |
           python -m pip install --quiet numpy scipy
-          python prototypes/reference_metrics.py a3-analog-box out/a3-reference-metrics.json | Out-Null
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          python tests/compare_kit_metrics.py out/a3-reference-metrics.json out/a3-cpp-metrics.json
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          foreach ($kit in "a3-grey-cathedral", "a3-analog-box") {
+            python prototypes/reference_metrics.py $kit "out/$kit-reference-metrics.json" | Out-Null
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+            python tests/compare_kit_metrics.py "out/$kit-reference-metrics.json" "out/$kit-cpp-metrics.json"
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
 
       - name: Validate the VST3 with pluginval
         shell: pwsh

@@ -1,0 +1,26 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c4-moon-haze/kick",
+  "name": "Kick",
+  "pad": "kick",
+  "model": "punch_kick",
+  "seed": 3401,
+  "params": {
+    "start_hz": 160.0,
+    "end_hz": 50.0,
+    "pitch_ms": 34.0,
+    "decay_ms": 120.0,
+    "click_level": 0.2,
+    "drive": 2.6,
+    "length_ms": 850
+  },
+  "chain": [],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}

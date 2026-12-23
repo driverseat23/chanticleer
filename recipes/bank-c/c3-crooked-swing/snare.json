@@ -1,0 +1,44 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c3-crooked-swing/snare",
+  "name": "Snare",
+  "pad": "snare",
+  "model": "jazz_snare",
+  "seed": 3303,
+  "params": {
+    "f0": 205.0,
+    "decay_ms": 75.0,
+    "wires_level": 1.7,
+    "wires_decay_ms": 95.0,
+    "dull_lp_hz": 7500.0,
+    "mode_gain": [
+      1.0,
+      0.65,
+      0.45,
+      0.35,
+      0.25,
+      0.2,
+      0.15,
+      0.1
+    ],
+    "length_ms": 550
+  },
+  "chain": [
+    {
+      "stage": "chop",
+      "drive": 2.4,
+      "rate_hz": 26000,
+      "bits": 12,
+      "gate_ms": 190.0,
+      "lp_hz": 9500.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.4,
+      "decay_pct": 6.0
+    }
+  }
+}

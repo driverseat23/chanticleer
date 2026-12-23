@@ -1,0 +1,59 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c3-crooked-swing/hat-pedal",
+  "name": "Pedal hat",
+  "pad": "hat-pedal",
+  "model": "bronze_cymbal",
+  "seed": 3306,
+  "params": {
+    "metal_seed": 61,
+    "modes": 260,
+    "lo_hz": 900.0,
+    "hi_hz": 14000.0,
+    "tilt_hz": [
+      900,
+      2500,
+      5000,
+      9000,
+      14000
+    ],
+    "tilt_db": [
+      -8,
+      -4,
+      0,
+      1,
+      -6
+    ],
+    "fade_db_s": [
+      150,
+      160,
+      180,
+      220,
+      300
+    ],
+    "spread_db": 4.0,
+    "tick_level": 1.5,
+    "splash_level": 0.5,
+    "splash_ms": 14.0,
+    "wash_level": 0.25,
+    "wash_ms": 45.0,
+    "length_ms": 400
+  },
+  "chain": [
+    {
+      "stage": "old_record",
+      "room_mix": 0.1,
+      "room_ms": 60.0,
+      "drive": 1.1,
+      "lp_hz": 11000.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.4,
+      "decay_pct": 6.0
+    }
+  }
+}

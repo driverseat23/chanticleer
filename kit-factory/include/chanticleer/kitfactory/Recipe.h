@@ -19,6 +19,15 @@ struct Drift
     double pulsePct = 0.0;
 };
 
+// One step of a recipe's chain, applied after the model: a room, a saturation, ...
+struct Stage
+{
+    std::string name;
+    std::map<std::string, double> numbers;
+
+    double number (const std::string& key) const;
+};
+
 struct Recipe
 {
     std::string id;
@@ -27,6 +36,7 @@ struct Recipe
     std::uint64_t seed = 0;
     std::map<std::string, double> numbers;              // params that are single numbers
     std::map<std::string, std::vector<double>> lists;   // params that are lists of numbers
+    std::vector<Stage> chain;
     int roundRobins = 1;
     std::optional<Drift> drift;
 

@@ -9,6 +9,7 @@ third-party samples are used.
 
 - Bank A: inspired by The Cure and The Smiths
 - Bank B: inspired by trip-hop
+- Bank C: cartoon trap, inspired by thasup
 
 Status: v0.1 (kit A3, touch pads, step patterns, Play mode controls, saving songs).
 Licensed under AGPLv3; see NOTICES.txt for the fonts and libraries it includes.

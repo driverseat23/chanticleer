@@ -1,0 +1,87 @@
+{
+  "format": "chanticleer-kit",
+  "version": 1,
+  "id": "a3-grey-cathedral",
+  "bank": "A",
+  "name": "Grey cathedral",
+  "status": "approved 2026-12-23",
+  "groove_reference": {
+    "tempo": 84.0,
+    "swing": 0.5,
+    "velocity_jitter": 0.05
+  },
+  "render": {
+    "sample_rate": 48000,
+    "bit_depth": 24,
+    "channels": 1,
+    "peak_dbfs": -1.0
+  },
+  "pads": [
+    {
+      "pad": "kick",
+      "recipe": "kick.json",
+      "level_db": -2.0,
+      "choke_group": null
+    },
+    {
+      "pad": "snare",
+      "recipe": "snare.json",
+      "level_db": -3.0,
+      "choke_group": null
+    },
+    {
+      "pad": "tom-1",
+      "recipe": "tom-1.json",
+      "level_db": -4.0,
+      "choke_group": null
+    },
+    {
+      "pad": "tom-2",
+      "recipe": "tom-2.json",
+      "level_db": -4.0,
+      "choke_group": null
+    },
+    {
+      "pad": "tom-3",
+      "recipe": "tom-3.json",
+      "level_db": -3.5,
+      "choke_group": null
+    },
+    {
+      "pad": "tom-floor",
+      "recipe": "tom-floor.json",
+      "level_db": -3.0,
+      "choke_group": null
+    },
+    {
+      "pad": "hat-closed",
+      "recipe": "hat-closed.json",
+      "level_db": -13.5,
+      "choke_group": "hats"
+    },
+    {
+      "pad": "hat-open",
+      "recipe": "hat-open.json",
+      "level_db": -15.0,
+      "choke_group": "hats"
+    },
+    {
+      "pad": "ride",
+      "recipe": "ride.json",
+      "level_db": -12.0,
+      "choke_group": null
+    },
+    {
+      "pad": "crash",
+      "recipe": "crash.json",
+      "level_db": -8.0,
+      "choke_group": null
+    },
+    {
+      "pad": "perc",
+      "recipe": "chimes.json",
+      "level_db": -15.0,
+      "choke_group": null
+    }
+  ]
+}

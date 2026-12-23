@@ -1,0 +1,43 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c1-broken-toy/snare",
+  "name": "Snare",
+  "pad": "snare",
+  "model": "burst_snare",
+  "seed": 3103,
+  "params": {
+    "tone_hz": 215.0,
+    "tone_ms": 38.0,
+    "tone_level": 0.7,
+    "burst_gaps_ms": [
+      0.0,
+      9.0,
+      19.0
+    ],
+    "burst_ms": 5.0,
+    "noise_ms": 75.0,
+    "band_hz": [
+      1100.0,
+      9500.0
+    ],
+    "drive": 2.0,
+    "length_ms": 500
+  },
+  "chain": [
+    {
+      "stage": "toy",
+      "rate_hz": 24000,
+      "bits": 10,
+      "wobble_pct": 0.0,
+      "wobble_hz": 0.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.6,
+      "decay_pct": 5.0
+    }
+  }
+}

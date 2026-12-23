@@ -22,7 +22,7 @@ Since v0.2. Eight sections in a fixed order, each with an A and a B variation.
 {
   "format": "Chanticleer song",
   "formatVersion": 2,
-  "kit": "a3-analog-box",
+  "kit": "a3-grey-cathedral",
   "tempo": 120.0,
   "swing": 0.5,
   "metre": "4/4",
@@ -40,7 +40,7 @@ Since v0.2. Eight sections in a fixed order, each with an A and a B variation.
 | `kit` | The kit's id, for later when there is more than one kit | none |
 | `tempo` | Beats per minute, 40 to 240 | 120 |
 | `swing` | 0.5 (straight) to 0.75 | 0.5 |
-| `metre` | `4/4`, `3/4`, `6/8`, `5/4` or `7/8`, for the whole song (S4) | `4/4` |
+| `metre` | `4/4`, `3/4`, `6/8`, `5/4` or `7/8`, for the whole song (S4): 16, 12, 12, 20 or 14 steps to a bar | `4/4` |
 | `sections` | The section patterns (L2, S5): Intro, Verse, Pre-chorus, Chorus, Bridge, Break, Outro and Extra, unless renamed | empty |
 | `fill` | The pattern HOLD FILL plays | empty |
 | `length` | Steps in the pattern, 1 to 64 | 16 |

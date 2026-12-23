@@ -1,0 +1,60 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "a3-grey-cathedral/kick",
+  "name": "Kick",
+  "pad": "kick",
+  "model": "drum_head",
+  "seed": 131,
+  "params": {
+    "head_seed": 131,
+    "f0_hz": 54.0,
+    "glide": 0.55,
+    "glide_ms": 22.0,
+    "fade_db_s": 85.0,
+    "ratios": [
+      1.0,
+      1.75,
+      2.6
+    ],
+    "gains_db": [
+      0,
+      -7,
+      -15
+    ],
+    "overtone_fade": 1.7,
+    "skin_modes": 70,
+    "skin_db": -26.0,
+    "skin_top_hz": 5000.0,
+    "skin_fade_db_s": [
+      110,
+      260
+    ],
+    "stick_level": 0.5,
+    "stick_ms": 3.0,
+    "stick_hz": [
+      1800.0,
+      6000.0
+    ],
+    "length_ms": 1500
+  },
+  "chain": [
+    {
+      "stage": "gated_hall",
+      "gate_mix": 0.16,
+      "gate_ms": 190.0,
+      "hall_mix": 0.05,
+      "hall_s": 1.7,
+      "crush": 0.35,
+      "drive": 1.6,
+      "lp_hz": 9000.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.25,
+      "decay_pct": 5.0
+    }
+  }
+}

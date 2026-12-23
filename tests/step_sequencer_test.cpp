@@ -34,7 +34,7 @@ struct Hit
 // with its absolute sample position.
 template <typename Source> // a StepPattern or a PatternBank
 std::vector<Hit> run (StepSequencer& seq, const Source& pattern, long long totalSamples, int blockSize,
-                      std::vector<long long>* beatSamples = nullptr)
+                      std::vector<long long>* beatSamples = nullptr, std::vector<long long>* accentSamples = nullptr)
 {
     std::vector<Hit> hits;
     std::vector<StepSequencer::Event> events (StepSequencer::maxEventsPerBlock);
@@ -49,7 +49,11 @@ std::vector<Hit> run (StepSequencer& seq, const Source& pattern, long long total
             hits.push_back ({ done + events[static_cast<size_t> (i)].offset, events[static_cast<size_t> (i)].pad, events[static_cast<size_t> (i)].velocity });
         if (beatSamples != nullptr)
             for (int b = 0; b < numBeats; ++b)
+            {
                 beatSamples->push_back (done + beats[b].offset);
+                if (accentSamples != nullptr && beats[b].accented)
+                    accentSamples->push_back (done + beats[b].offset);
+            }
         done += n;
     }
     return hits;
@@ -351,7 +355,8 @@ int main()
 
     // Metres (S4): bars, clicks and the count-in follow the metre.
     {
-        const struct { int metre; int steps; int clicks; } cases[] = { { 0, 16, 4 }, { 1, 12, 3 }, { 2, 12, 6 }, { 3, 20, 5 }, { 4, 14, 7 } };
+        const struct { int metre; int steps; int clicks; int count; int accentEvery; } cases[]
+            = { { 0, 16, 4, 4, 16 }, { 1, 12, 12, 4, 3 }, { 2, 12, 12, 2, 6 }, { 3, 20, 20, 4, 5 }, { 4, 14, 14, 2, 7 } };
         for (const auto& c : cases)
         {
             PatternBank bank;
@@ -367,13 +372,24 @@ int main()
             const long long bar = 6000LL * c.steps;
             std::vector<long long> beats;
             auto hits = run (seq, bank, 100, 100, &beats);
-            check (hits.empty() && seq.getCountInBeat() == c.clicks, "the count-in counts the metre's beats");
+            check (hits.empty() && seq.getCountInBeat() == c.count, "the count-in counts the metre's blocks");
             hits = run (seq, bank, bar + 1000, 480, &beats);
             check (hits.size() == 1 && hits[0].sample == bar - 100 && seq.getCountInBeat() == 0, "and lasts one bar");
             bank.queuedPart = 1;
             hits = run (seq, bank, bar, 480, &beats);
             check (hits.size() == 1 && hits[0].pad == 1 && hits[0].sample == bar - 1100, "a section starts on the metre's own bar line");
             check (beats.size() == static_cast<size_t> (2 * c.clicks + 1), "a bar has the right number of clicks");
+
+            StepSequencer fresh;
+            fresh.prepare (48000.0);
+            fresh.setTempo (120.0);
+            fresh.setMetre (c.metre);
+            std::vector<long long> clicks, accents;
+            run (fresh, bank, 2 * bar, 480, &clicks, &accents);
+            bool right = accents.size() == static_cast<size_t> (2 * c.steps / c.accentEvery);
+            for (size_t i = 0; i < accents.size(); ++i)
+                right = right && accents[i] == 6000LL * c.accentEvery * static_cast<long long> (i);
+            check (right, "the accent falls on the first step of each block");
         }
     }
 

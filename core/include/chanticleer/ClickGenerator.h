@@ -17,7 +17,8 @@ public:
     void prepare (double sampleRate) noexcept;
 
     void setTempo (double beatsPerMinute) noexcept;
-    void setBeatsPerBar (int beats) noexcept;
+    void setBeatsPerBar (int beats) noexcept;     // clicks from one accent to the next
+    void setClicksPerBeat (int clicks) noexcept;  // of the tempo's beats
 
     // Starts the next click immediately (beat 1 of a bar).
     void reset() noexcept;
@@ -31,7 +32,7 @@ public:
     void render (float* output, int numSamples) noexcept;
 
     double getSampleRate() const noexcept { return sampleRate; }
-    double getSamplesPerBeat() const noexcept { return samplesPerBeat; }
+    double getSamplesPerBeat() const noexcept { return samplesPerBeat; } // from click to click
 
 private:
     void updateBeatLength() noexcept;
@@ -40,6 +41,7 @@ private:
     double sampleRate = 48000.0;
     double tempo = 120.0;
     int beatsPerBar = 4;
+    int clicksPerBeat = 1;
 
     double samplesPerBeat = 24000.0;
     double samplesUntilNextBeat = 0.0;

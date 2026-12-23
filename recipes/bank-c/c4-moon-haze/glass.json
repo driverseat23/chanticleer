@@ -1,0 +1,37 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c4-moon-haze/tom-1",
+  "name": "Glass bell",
+  "pad": "tom-1",
+  "model": "glass_bell",
+  "seed": 3407,
+  "params": {
+    "f0_hz": 370.0,
+    "mod_ratio": 3.0,
+    "mod_index": 1.4,
+    "mod_ms": 110.0,
+    "sub_level": 0.35,
+    "tremolo_hz": 5.2,
+    "tremolo_depth": 0.25,
+    "ring_ms": 420.0,
+    "length_ms": 2200
+  },
+  "chain": [
+    {
+      "stage": "haze",
+      "chorus_mix": 0.5,
+      "chorus_hz": 0.7,
+      "verb_mix": 0.4,
+      "verb_ms": 420.0,
+      "lp_hz": 6000.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}

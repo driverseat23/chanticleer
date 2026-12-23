@@ -1,0 +1,78 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c3-crooked-swing/perc",
+  "name": "Muted trumpet",
+  "pad": "perc",
+  "model": "muted_trumpet",
+  "seed": 3309,
+  "params": {
+    "f0_hz": 440.0,
+    "bright_hz": 5600.0,
+    "attack_ms": 22.0,
+    "sound_ms": 330.0,
+    "release_ms": 55.0,
+    "scoop_cents": 130.0,
+    "scoop_ms": 26.0,
+    "vibrato_hz": 5.6,
+    "vibrato_cents": 22.0,
+    "fall_cents": 70.0,
+    "breath_level": 0.1,
+    "mute_shape": [
+      [
+        1650,
+        1.0,
+        -15
+      ],
+      [
+        3100,
+        2.5,
+        9
+      ],
+      [
+        5600,
+        2.0,
+        8
+      ],
+      [
+        8200,
+        2.5,
+        6
+      ]
+    ],
+    "open_shape": [
+      [
+        1250,
+        1.1,
+        11
+      ],
+      [
+        2500,
+        1.6,
+        5
+      ],
+      [
+        6500,
+        0.8,
+        -9
+      ]
+    ],
+    "length_ms": 750
+  },
+  "chain": [
+    {
+      "stage": "old_record",
+      "room_mix": 0.26,
+      "room_ms": 110.0,
+      "drive": 2.2,
+      "lp_hz": 9000.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.4,
+      "decay_pct": 6.0
+    }
+  }
+}

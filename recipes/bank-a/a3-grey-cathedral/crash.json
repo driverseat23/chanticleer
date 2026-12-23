@@ -1,0 +1,75 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "a3-grey-cathedral/crash",
+  "name": "Crash",
+  "pad": "crash",
+  "model": "bronze_crash",
+  "seed": 140,
+  "params": {
+    "metal_seed": 83,
+    "modes": 760,
+    "lo_hz": 260.0,
+    "hi_hz": 15000.0,
+    "tilt_hz": [
+      260,
+      700,
+      1600,
+      3500,
+      6500,
+      10000,
+      15000
+    ],
+    "tilt_db": [
+      -9,
+      -6,
+      -5,
+      0,
+      0,
+      -3,
+      -9
+    ],
+    "fade_db_s": [
+      19,
+      19,
+      17,
+      22,
+      28,
+      40,
+      70
+    ],
+    "bloom_ms": [
+      2,
+      4,
+      12,
+      26,
+      32,
+      36,
+      40
+    ],
+    "spread_db": 5.0,
+    "strike_level": 0.6,
+    "wash_level": 0.35,
+    "wash_ms": 420.0,
+    "length_ms": 4200
+  },
+  "chain": [
+    {
+      "stage": "gated_hall",
+      "gate_mix": 0.06,
+      "gate_ms": 250.0,
+      "hall_mix": 0.16,
+      "hall_s": 2.8,
+      "crush": 0.0,
+      "drive": 1.2,
+      "lp_hz": 12500.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.25,
+      "decay_pct": 5.0
+    }
+  }
+}

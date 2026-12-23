@@ -79,18 +79,35 @@ std::vector<long long> onsets (const std::vector<float>& audio, long long quiet)
     }
     return found;
 }
+// A kit of two short clicks, so that every hit has a sharp start and is over well
+// before the next one. The factory kit's drums ring in a long hall.
+std::unique_ptr<chanticleer::DrumKit> makeClickKit()
+{
+    auto kit = std::make_unique<chanticleer::DrumKit>();
+    for (const auto* name : { "kick", "rim" })
+    {
+        chanticleer::DrumPad pad;
+        pad.name = name;
+        std::vector<float> click (1000);
+        for (size_t i = 0; i < click.size(); ++i)
+            click[i] = 0.9f * std::exp (-static_cast<float> (i) / 100.0f);
+        pad.variations = { click, click };
+        kit->pads.push_back (std::move (pad));
+    }
+    return kit;
+}
 } // namespace
 
 int main()
 {
     juce::ScopedJuceInitialiser_GUI juce; // the kit loader uses JUCE's message thread classes
 
-    // How a single rim shot starts and how long it rings, so the tests can find each one.
+    // How a single click (on the rim pad) starts and how long it rings, so the tests can find each one.
     long long attack = 0, ringLength = 0;
     {
-        ChanticleerProcessor p;
+        ChanticleerProcessor p (makeClickKit());
         p.prepareToPlay (48000.0, 512);
-        p.playPad (p.getKit() != nullptr ? p.getKit()->findPad ("rim") : 0, 1.0f);
+        p.playPad (p.getKit()->findPad ("rim"), 1.0f);
         const auto solo = render (p, 48000.0, 2.0, 512, false);
         attack = -1;
         for (size_t i = 0; i < solo.size(); ++i)
@@ -100,11 +117,11 @@ int main()
                     attack = static_cast<long long> (i);
                 ringLength = static_cast<long long> (i) - attack;
             }
-        std::printf ("A rim shot starts %lld samples in and rings for %lld samples\n", attack, ringLength);
-        check (attack >= 0 && ringLength < 22000, "a rim shot is over within 0.45 s (the test needs that)");
+        std::printf ("A click starts %lld samples in and rings for %lld samples\n", attack, ringLength);
+        check (attack >= 0 && ringLength < 22000, "a click is over within 0.45 s (the test needs that)");
     }
 
-    // Long runs: a rim on every beat, every onset on its exact sample.
+    // Long runs: a click on every beat, every onset on its exact sample.
     struct Case
     {
         double rate, bpm, minutes;
@@ -121,7 +138,7 @@ int main()
 
     for (const auto& c : cases)
     {
-        ChanticleerProcessor p;
+        ChanticleerProcessor p (makeClickKit());
         p.prepareToPlay (c.rate, c.block);
         for (int step = 0; step < 16; step += 4)
             p.getPattern().set (rimSlot, step, { 1.0f, false });
@@ -149,7 +166,7 @@ int main()
 
     // Sections: a tapped section takes over exactly on the next bar line.
     {
-        ChanticleerProcessor p;
+        ChanticleerProcessor p (makeClickKit());
         p.prepareToPlay (48000.0, 300);
         p.getPattern (0).set (kickSlot, 0, { 1.0f, false }); // intro: kick on beat 1
         p.getPattern (1).set (rimSlot, 0, { 1.0f, false });  // verse: rim on beat 1

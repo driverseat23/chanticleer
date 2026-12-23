@@ -2,8 +2,9 @@
 
 Usage: python tests/compare_kit_metrics.py <reference.json> <cpp.json>
 
-The two renderers use different random number generators, so noise is never
-sample-identical. What must match is how each sound measures: level, length,
+The analog models use different random number generators in the two renderers, so
+their noise is never sample-identical (the acoustic models of the new A3 are, to
+the last bit but one). What must match is how each sound measures: level, length,
 how fast it dies away, and its brightness. Round robin 1 has no drift and gets
 tight limits; round robins 2 to 4 drift in tuning and decay on purpose, so their
 limits are wider.

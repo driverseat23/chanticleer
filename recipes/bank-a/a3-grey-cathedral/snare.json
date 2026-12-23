@@ -1,0 +1,69 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "a3-grey-cathedral/snare",
+  "name": "Snare",
+  "pad": "snare",
+  "model": "wired_snare",
+  "seed": 132,
+  "params": {
+    "head_seed": 132,
+    "f0_hz": 186.0,
+    "glide": 0.12,
+    "glide_ms": 18.0,
+    "fade_db_s": 130.0,
+    "ratios": [
+      1.0,
+      1.79,
+      2.3,
+      2.95
+    ],
+    "gains_db": [
+      0,
+      -6,
+      -10,
+      -13
+    ],
+    "overtone_fade": 1.1,
+    "skin_modes": 90,
+    "skin_db": -13.0,
+    "skin_top_hz": 6000.0,
+    "skin_fade_db_s": [
+      110,
+      230
+    ],
+    "stick_level": 0.6,
+    "stick_ms": 1.8,
+    "stick_hz": [
+      1500.0,
+      9000.0
+    ],
+    "wire_level": 0.62,
+    "wire_hold_ms": 55.0,
+    "wire_ms": 62.0,
+    "wire_hz": [
+      1700.0,
+      10500.0
+    ],
+    "length_ms": 2600
+  },
+  "chain": [
+    {
+      "stage": "gated_hall",
+      "gate_mix": 0.52,
+      "gate_ms": 330.0,
+      "hall_mix": 0.17,
+      "hall_s": 2.4,
+      "crush": 0.55,
+      "drive": 1.7,
+      "lp_hz": 10000.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.25,
+      "decay_pct": 5.0
+    }
+  }
+}

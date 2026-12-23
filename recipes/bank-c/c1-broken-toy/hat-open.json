@@ -1,0 +1,24 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c1-broken-toy/hat-open",
+  "name": "Open hat",
+  "pad": "hat-open",
+  "model": "fm_hat",
+  "seed": 3106,
+  "params": {
+    "base_hz": 350.0,
+    "decay_ms": 120.0,
+    "hp_hz": 7000.0,
+    "noise_mix": 0.45,
+    "length_ms": 700
+  },
+  "chain": [],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.6,
+      "decay_pct": 5.0
+    }
+  }
+}

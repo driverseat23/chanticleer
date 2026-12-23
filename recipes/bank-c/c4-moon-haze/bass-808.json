@@ -1,0 +1,28 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c4-moon-haze/tom-floor",
+  "name": "808 bass",
+  "pad": "tom-floor",
+  "model": "sub_808",
+  "seed": 3402,
+  "params": {
+    "f0_hz": 46.25,
+    "punch": 0.6,
+    "punch_ms": 26.0,
+    "hold_ms": 380.0,
+    "decay_ms": 560.0,
+    "drive": 5.0,
+    "asymmetry": 0.25,
+    "out_lp_hz": 2000.0,
+    "length_ms": 3000
+  },
+  "chain": [],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}

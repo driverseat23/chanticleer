@@ -22,7 +22,8 @@
 class ChanticleerProcessor final : public juce::AudioProcessor
 {
 public:
-    ChanticleerProcessor();
+    ChanticleerProcessor(); // plays the factory kit
+    explicit ChanticleerProcessor (std::unique_ptr<chanticleer::DrumKit> kitToPlay);
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}

@@ -101,9 +101,9 @@ void StepSequencer::setQuantize (double strength) noexcept { quantize = std::cla
 
 int StepSequencer::getCountInBeat() const noexcept
 {
-    // nextStep is the step after the one sounding: -15 to -12 is the first click in 4/4.
-    const int click = metre.stepsPerClick;
-    return nextStep > 0 ? 0 : static_cast<int> (std::min<std::int64_t> (metre.stepsPerBar / click, (click - nextStep) / click));
+    // nextStep is the step after the one sounding: -15 to -12 is the first block in 4/4.
+    const int block = metre.stepsPerBlock;
+    return nextStep > 0 ? 0 : static_cast<int> (std::min<std::int64_t> (metre.stepsPerBar / block, (block - nextStep) / block));
 }
 
 float StepSequencer::accentedVelocity (Step s) noexcept
@@ -266,7 +266,7 @@ int StepSequencer::run (const StepPattern* single, const PatternBank* bank, int 
         auto click = [&] (std::int64_t stepInPart)
         {
             if (stepInPart % metre.stepsPerClick == 0 && numBeats < maxBeats)
-                beats[numBeats++] = { offset, stepInPart % metre.stepsPerBar == 0, nextStep < 0 };
+                beats[numBeats++] = { offset, stepInPart % metre.accentEvery == 0, nextStep < 0 };
         };
 
         if (nextStep < 0)

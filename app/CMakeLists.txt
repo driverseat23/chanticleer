@@ -27,7 +27,7 @@ target_sources(Chanticleer PRIVATE
 
 # Factory kits are rendered from recipes/ while building (rule 2: no audio in Git)
 # and packed into the .exe and .vst3. The list of files comes from kit.json.
-set(CHANTICLEER_FACTORY_KITS "bank-a/a3-analog-box")
+set(CHANTICLEER_FACTORY_KITS "bank-a/a3-grey-cathedral")
 set(kit_render_dir "${CMAKE_BINARY_DIR}/kits")
 set(kit_files "")
 

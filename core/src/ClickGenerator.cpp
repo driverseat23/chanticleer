@@ -40,6 +40,12 @@ void ClickGenerator::setBeatsPerBar (int beats) noexcept
     beatInBar %= beatsPerBar;
 }
 
+void ClickGenerator::setClicksPerBeat (int clicks) noexcept
+{
+    clicksPerBeat = std::clamp (clicks, 1, 4);
+    updateBeatLength();
+}
+
 void ClickGenerator::reset() noexcept
 {
     samplesUntilNextBeat = 0.0;
@@ -49,7 +55,7 @@ void ClickGenerator::reset() noexcept
 
 void ClickGenerator::updateBeatLength() noexcept
 {
-    samplesPerBeat = sampleRate * 60.0 / tempo;
+    samplesPerBeat = sampleRate * 60.0 / (tempo * clicksPerBeat);
 }
 
 void ClickGenerator::startClick (bool accented) noexcept

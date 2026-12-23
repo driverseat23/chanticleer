@@ -199,8 +199,9 @@ private:
 
 //==============================================================================
 // The step rows (StepRow.md, S1, S2): one row per pad the kit has a sound for,
-// one bar of steps at a time, for the pattern shown. Tap a step: off, on, accent, off. Drag up or
-// down to set its loudness. Tap a row's pad key to hear the pad.
+// one bar of steps at a time, for the pattern shown. Tap a step: off, on, accent,
+// off. Drag up or down to set its loudness. Tap a row's pad key to hear the pad. When
+// the kit has more pads than fit, a key above the pad names turns to the next rows.
 class ChanticleerEditor::StepGrid final : public juce::Component, private juce::Timer
 {
 public:
@@ -231,7 +232,7 @@ public:
         for (int s = 0; s < columns; ++s)
         {
             const auto cell = cellBounds (0, s).toFloat();
-            const auto led = juce::Rectangle<float> (8.0f, 8.0f).withCentre ({ cell.getCentreX(), ledRow / 2.0f });
+            const auto led = juce::Rectangle<float> (8.0f, 8.0f).withCentre ({ cell.getCentreX(), static_cast<float> (ledRow()) - 8.0f });
             g.setColour (s == playing ? theme (C::accent) : theme (C::led_off));
             g.fillEllipse (led);
             if (s == playing)
@@ -239,12 +240,30 @@ public:
                 g.setColour (theme (C::accent).withAlpha (0.3f));
                 g.drawEllipse (led.expanded (1.0f), 2.0f);
             }
+            // The count, from 1 in every block.
+            g.setColour (theme (C::ink_muted));
+            g.setFont (Theme::silkscreen());
+            g.drawText (juce::String (s % stepsPerBlock() + 1), juce::Rectangle<float> (led.getRight() + 3.0f, led.getCentreY() - 7.0f, 14.0f, 14.0f), juce::Justification::centredLeft, false);
         }
 
-        for (size_t r = 0; r < rows.size(); ++r)
+        if (pageCount() > 1)
         {
-            const auto& slot = chanticleer::padSlots[static_cast<size_t> (rows[r])];
-            const int row = static_cast<int> (r);
+            const auto pager = pagerBounds().toFloat();
+            g.setColour (theme (C::key));
+            g.fillRoundedRectangle (pager, radius);
+            drawCap (g, pager, radius);
+            g.setColour (theme (C::edge));
+            g.drawRoundedRectangle (pager, radius, 1.0f);
+            g.setColour (theme (C::ink));
+            g.setFont (Theme::label (14.0f, true));
+            g.drawFittedText ("PADS " + juce::String (currentPage() + 1) + "/" + juce::String (pageCount()),
+                              pager.reduced (8.0f, 0.0f).withTrimmedBottom (3.0f).toNearestInt(), juce::Justification::centred, 1, 0.8f);
+        }
+
+        for (int row = 0; row < rowsShown(); ++row)
+        {
+            const int padSlot = slotAt (row);
+            const auto& slot = chanticleer::padSlots[static_cast<size_t> (padSlot)];
 
             // The pad key on the left, in its instrument colour.
             const auto padKey = padKeyBounds (row).toFloat();
@@ -267,7 +286,7 @@ public:
                     g.drawRoundedRectangle (cell, radius, 1.0f);
                     continue;
                 }
-                const auto step = pattern.get (rows[r], first + s);
+                const auto step = pattern.get (padSlot, first + s);
 
                 // Groups of steps alternate key and panel, so the beats read at a glance.
                 g.setColour (theme (groupOf (s) % 2 == 0 ? C::key : C::panel));
@@ -332,12 +351,17 @@ public:
         auto& press = pressFor (e);
         press = {};
         const auto pos = e.getPosition();
-        for (size_t r = 0; r < rows.size(); ++r)
+        if (pageCount() > 1 && pagerBounds().expanded (gap, gap / 2).contains (pos))
         {
-            const int row = static_cast<int> (r);
+            page = (currentPage() + 1) % pageCount();
+            repaint();
+            return;
+        }
+        for (int row = 0; row < rowsShown(); ++row)
+        {
             if (padKeyBounds (row).contains (pos))
             {
-                processor.playPad (kitPadFor (rows[r]), 0.85f);
+                processor.playPad (kitPadFor (slotAt (row)), 0.85f);
                 return;
             }
             const int columns = processor.getStepsPerBar();
@@ -345,7 +369,7 @@ public:
                 if (bar * columns + s < processor.getPattern().getLength() && cellBounds (row, s).expanded (gap / 2 + 2, gap / 2).contains (pos))
                 {
                     press.pattern = &processor.getPattern();
-                    press.row = rows[r];
+                    press.row = slotAt (row);
                     press.step = bar * columns + s;
                     return;
                 }
@@ -407,18 +431,16 @@ public:
 private:
     bool isShownPlaying() const { return processor.getPlayingStep() >= 0 && processor.getPlayingPattern() == processor.getShownPattern(); }
 
-    // The beats of a bar: fours, or 6+6 in 6/8 and 4+4+6 (2+2+3 eighths) in 7/8.
-    int groupOf (int s) const
-    {
-        const auto& metre = chanticleer::metres[static_cast<size_t> (processor.getMetre())];
-        if (metre.stepsPerClick == 2)
-            return metre.stepsPerBar == 12 ? s / 6 : juce::jmin (2, s / 4);
-        return s / 4;
-    }
+    // The blocks of a bar: 4 steps in 4/4, 3 in 3/4, 5 in 5/4 and so on.
+    int stepsPerBlock() const { return chanticleer::metres[static_cast<size_t> (processor.getMetre())].stepsPerBlock; }
+    int groupOf (int s) const { return s / stepsPerBlock(); }
 
     static constexpr int padKeyWidth = 112;
     static constexpr int gap = 4;
-    static constexpr int ledRow = 16;
+    static constexpr int goodRowHeight = 28; // for fingers
+    static constexpr int minRowHeight = 20;  // only in the smallest windows
+    static constexpr int pagerHeight = 32;
+    static constexpr int ledRowHeight = 16;
 
     void drawCap (juce::Graphics& g, juce::Rectangle<float> r, float radius) const
     {
@@ -434,15 +456,39 @@ private:
         return kit != nullptr ? kit->findPad (std::string (chanticleer::padSlots[static_cast<size_t> (slot)].id)) : -1;
     }
 
+    // Pages of rows: one when every pad fits, more when the rows would get too thin.
+    int rowsPerPage() const
+    {
+        const int all = juce::jmax (1, static_cast<int> (rows.size()));
+        if (getHeight() - ledRowHeight >= all * (all <= 5 ? minRowHeight : goodRowHeight))
+            return all;
+        // Rows a finger can hit, unless that leaves fewer than five on a page.
+        const int space = getHeight() - pagerHeight - gap / 2;
+        const int fit = juce::jmax (space / goodRowHeight, juce::jmin (5, space / minRowHeight));
+        return juce::jlimit (1, all, fit);
+    }
+
+    int pageCount() const
+    {
+        const int perPage = rowsPerPage();
+        return juce::jmax (1, (static_cast<int> (rows.size()) + perPage - 1) / perPage);
+    }
+
+    int currentPage() const { return juce::jmin (page, pageCount() - 1); } // the window may have grown
+    int rowsShown() const { return juce::jmin (rowsPerPage(), static_cast<int> (rows.size()) - currentPage() * rowsPerPage()); }
+    int slotAt (int row) const { return rows[static_cast<size_t> (currentPage() * rowsPerPage() + row)]; }
+
+    int ledRow() const { return pageCount() > 1 ? pagerHeight + gap / 2 : ledRowHeight; }
+    juce::Rectangle<int> pagerBounds() const { return { 0, 0, padKeyWidth, pagerHeight - gap / 2 }; }
+
     int rowHeight() const
     {
-        const int n = juce::jmax (1, static_cast<int> (rows.size()));
-        return juce::jlimit (20, design::touch_min + 12, (getHeight() - ledRow) / n);
+        return juce::jlimit (minRowHeight, design::touch_min + 12, (getHeight() - ledRow()) / rowsPerPage());
     }
 
     juce::Rectangle<int> padKeyBounds (int r) const
     {
-        return { 0, ledRow + r * rowHeight() + gap / 2, padKeyWidth, rowHeight() - gap };
+        return { 0, ledRow() + r * rowHeight() + gap / 2, padKeyWidth, rowHeight() - gap };
     }
 
     juce::Rectangle<int> cellBounds (int r, int s) const
@@ -452,7 +498,7 @@ private:
         const int columns = processor.getStepsPerBar();
         const float cellW = static_cast<float> (getWidth() - left - groupOf (columns - 1) * groupGap - (columns - 1) * gap) / static_cast<float> (columns);
         const int x = left + static_cast<int> (static_cast<float> (s) * (cellW + gap)) + groupOf (s) * groupGap;
-        return { x, ledRow + r * rowHeight() + gap / 2, static_cast<int> (cellW), rowHeight() - gap };
+        return { x, ledRow() + r * rowHeight() + gap / 2, static_cast<int> (cellW), rowHeight() - gap };
     }
 
     void timerCallback() override
@@ -480,6 +526,7 @@ private:
     const Theme& theme;
     std::vector<int> rows;
     std::array<Press, 16> presses {};
+    int page = 0;
     int lastStep = -2;
     int bar = 0;
     bool following = true;
