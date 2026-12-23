@@ -137,8 +137,11 @@ void HardwareLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button&
 
     juce::Colour fill = isInst ? juce::Colour (static_cast<juce::uint32> (static_cast<juce::int64> (b.getProperties()["inst"])))
                                : theme (isHighlighted && b.isEnabled() ? Colour::key_hover : Colour::key);
+    const bool isRec = b.getProperties().contains ("rec");
     if (on)
         fill = theme (Colour::accent);
+    if (on && isRec)
+        fill = theme (Colour::rec_well); // armed: Key.md
 
     auto r = b.getLocalBounds().toFloat().reduced (0.5f);
     if (isDown)
@@ -162,18 +165,26 @@ void HardwareLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button&
         g.fillPath (shape);
     }
 
-    g.setColour ((isInst || on ? theme (Colour::clip_edge) : theme (Colour::edge)).withMultipliedAlpha (alpha));
+    g.setColour ((on && isRec ? theme (Colour::rec) : isInst || on ? theme (Colour::clip_edge) : theme (Colour::edge)).withMultipliedAlpha (alpha));
     g.strokePath (shape, juce::PathStrokeType (1.0f));
 }
 
 void HardwareLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool isDown)
 {
-    const bool solid = b.getToggleState() || b.getProperties().contains ("inst");
+    const bool isRec = b.getProperties().contains ("rec");
+    const bool solid = (b.getToggleState() && ! isRec) || b.getProperties().contains ("inst");
     g.setColour (theme (solid ? Colour::on_key : Colour::ink).withMultipliedAlpha (b.isEnabled() ? 1.0f : 0.4f));
     g.setFont (getTextButtonFont (b, b.getHeight()));
     auto r = b.getLocalBounds().reduced (6, 0).withTrimmedBottom (4);
     if (isDown)
         r = r.translated (0, 2);
+    if (isRec)
+    {
+        const auto dot = r.removeFromLeft (20).toFloat().withSizeKeepingCentre (14.0f, 14.0f);
+        g.setColour (theme (Colour::rec).withMultipliedAlpha (b.isEnabled() ? 1.0f : 0.4f));
+        g.fillEllipse (dot);
+        g.setColour (theme (Colour::ink).withMultipliedAlpha (b.isEnabled() ? 1.0f : 0.4f));
+    }
     g.drawFittedText (b.getButtonText().toUpperCase(), r, juce::Justification::centred, 1, 0.8f);
 }
 

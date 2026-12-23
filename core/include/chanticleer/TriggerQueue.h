@@ -14,6 +14,7 @@ struct PadHit
 {
     int pad = 0;
     float velocity = 1.0f; // 0 to 1
+    double timeMs = 0.0;   // when the finger landed (juce::Time::getMillisecondCounterHiRes), for recording
 };
 
 class TriggerQueue

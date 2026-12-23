@@ -42,7 +42,7 @@ can't read. The rules:
 | `sections` | The five section patterns (L2) | empty |
 | `fill` | The pattern HOLD FILL plays | empty |
 | `length` | Steps in the pattern, 1 to 64 | 16 |
-| `steps` | For each pad id (see `core/include/chanticleer/PadLayout.h`), its lit steps as `[step, velocity, accent]`: step from 0, velocity 1 to 127, accent 0 or 1 | none |
+| `steps` | For each pad id (see `core/include/chanticleer/PadLayout.h`), its lit steps as `[step, velocity, accent]` or `[step, velocity, accent, nudge]`: step from 0, velocity 1 to 127, accent 0 or 1, nudge early (-) or late (+) in thousandths of a step, -500 to 500 (left out when 0; v0.1 ignores it) | none |
 
 Pad ids the app doesn't know are skipped, so a song made with a bigger kit
 still opens.
@@ -50,6 +50,7 @@ still opens.
 ## Saved with the app or the DAW
 
 The state the standalone app keeps between runs, and the one a DAW saves, is
-the same JSON plus three fields that are never in a song file: `songFile` (the
+the same JSON plus five fields that are never in a song file: `songFile` (the
 song that was open), `savedSong` (how it was when last saved, to show "not
-saved") and `appearance` (0 light, 1 dark, 2 system).
+saved"), `appearance` (0 light, 1 dark, 2 system), and the recording settings
+`quantize` (0 to 1) and `replace` (true or false).

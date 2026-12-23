@@ -46,7 +46,7 @@ juce::File getUserDataFolder()
     return inDocuments;
 }
 
-class ChanticleerStandaloneApp final : public juce::JUCEApplication
+class ChanticleerStandaloneApp final : public juce::JUCEApplication, private juce::Timer
 {
 public:
     const juce::String getApplicationName() override           { return JucePlugin_Name; }
@@ -101,10 +101,13 @@ public:
         mainWindow->setResizable (true, false);
 
         mainWindow->setVisible (true);
+        timerCallback();
+        startTimer (1000);
     }
 
     void shutdown() override
     {
+        stopTimer();
         pluginHolder = nullptr;
         mainWindow = nullptr;
 
@@ -137,6 +140,18 @@ public:
     }
 
 private:
+    // Recording needs to know how long the sound card takes to play a sound, which
+    // changes when another sound card is plugged in.
+    void timerCallback() override
+    {
+        if (mainWindow == nullptr || mainWindow->pluginHolder == nullptr)
+            return;
+        auto& holder = *mainWindow->pluginHolder;
+        if (auto* processor = dynamic_cast<ChanticleerProcessor*> (holder.processor.get()))
+            if (auto* device = holder.deviceManager.getCurrentAudioDevice())
+                processor->setOutputLatency (device->getOutputLatencyInSamples());
+    }
+
     std::unique_ptr<juce::PropertiesFile> settings;
     std::unique_ptr<juce::StandaloneFilterWindow> mainWindow;
     std::unique_ptr<juce::StandalonePluginHolder> pluginHolder;

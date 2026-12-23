@@ -72,6 +72,7 @@ public:
     juce::Font getAlertWindowFont() override;
 
     static void setInstrument (juce::Button& b, juce::Colour c) { b.getProperties().set ("inst", static_cast<juce::int64> (c.getARGB())); }
+    static void setRecordKey (juce::Button& b) { b.getProperties().set ("rec", true); } // the REC key: a red dot
 
 private:
     const Theme& theme;

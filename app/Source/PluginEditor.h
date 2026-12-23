@@ -44,6 +44,7 @@ private:
     void tapTempo();
     void undoOrRedo (bool redo);
     void updateUndoKeys();
+    void followRecording();
     juce::String shownPatternName() const;
 
     // Songs (S9): NEW, OPEN and SAVE, in the standalone app.
@@ -63,7 +64,7 @@ private:
 
     // Top bar
     std::array<juce::TextButton, 3> modeButtons;
-    juce::TextButton playButton, tempoDown, tempoUp, clickButton, fullScreenButton;
+    juce::TextButton playButton, recordButton, tempoDown, tempoUp, clickButton, fullScreenButton;
     juce::Label tempoValue;
 
     // Pads, sections, effects, mutes
@@ -71,6 +72,8 @@ private:
     juce::Array<int> heldKeys;          // keys down now, so held keys don't repeat
     bool fillShownByHold = false;
     bool wasDirty = false;
+    bool wasRecording = false;          // for the undo of each pass of a recording
+    int lastRecordedStep = -1;
     int seenRestores = 0;
     std::array<juce::TextButton, chanticleer::PatternBank::numSections> sectionButtons;
     std::unique_ptr<HoldKey> fillButton;
@@ -82,7 +85,8 @@ private:
 
     // Steps
     juce::TextButton swingDown, swingUp, clearButton, undoButton, redoButton;
-    juce::Label swingValue;
+    juce::TextButton quantizeDown, quantizeUp, replaceButton;
+    juce::Label swingValue, quantizeValue;
     std::unique_ptr<StepGrid> stepGrid;
 
     // Footer
@@ -95,7 +99,7 @@ private:
 
     // Areas painted by the editor itself.
     juce::Rectangle<int> header, lcdBox, padsPanel, sectionsPanel, effectsPanel, mutesPanel, stepsPanel, footer;
-    juce::Rectangle<int> wordmarkBox, chipBox, markBox, swingLcdBox;
+    juce::Rectangle<int> wordmarkBox, chipBox, markBox, swingLcdBox, quantizeLcdBox;
     bool blink = false;
     int blinkCount = 0, lastLcdState = -2;
 

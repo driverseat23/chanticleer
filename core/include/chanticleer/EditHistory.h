@@ -1,7 +1,7 @@
 #pragma once
 
 // Undo and redo (S8). Each edit keeps a copy of the whole song as it was before
-// (about 6 KB), so undo always brings back exactly what was there, whatever kind
+// (about 25 KB), so undo always brings back exactly what was there, whatever kind
 // of edit it was. Used off the audio thread only: it allocates memory.
 
 #include "chanticleer/StepSequencer.h"

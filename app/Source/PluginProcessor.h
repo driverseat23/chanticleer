@@ -87,14 +87,14 @@ public:
     void setAppearance (int a) noexcept { appearance.store (juce::jlimit (0, 2, a)); }
 
     // Called from the window (message thread); read by the audio thread.
-    void setClickRunning (bool shouldRun) noexcept { clickRunning.store (shouldRun); }
+    void setClickRunning (bool shouldRun) noexcept { clickRunning.store (shouldRun); clickOnForRecording = false; }
     bool isClickRunning() const noexcept { return clickRunning.load(); }
 
     // The loaded kit (nullptr if it failed to load). Read-only after construction.
     const chanticleer::DrumKit* getKit() const noexcept { return kit.get(); }
 
     // Message thread: play a pad now. Velocity 0 to 1.
-    void playPad (int pad, float velocity) noexcept { padHits.push ({ pad, velocity }); }
+    void playPad (int pad, float velocity) noexcept { padHits.push ({ pad, velocity, juce::Time::getMillisecondCounterHiRes() }); }
 
     // Step patterns (v0.1 step 4). Pattern pads are the 16 slots of PadLayout.h.
     // The pattern shown in the window: one of the sections or the fill (v0.1 step 5).
@@ -136,12 +136,31 @@ public:
 
     // Effects pad (L4): space and grit, 0 to 1 each; both 0 when the finger lifts.
     chanticleer::PlayEffects& getEffects() noexcept { return effects; }
-    void setPlaying (bool shouldPlay) noexcept { playing.store (shouldPlay); }
+    void setPlaying (bool shouldPlay) noexcept
+    {
+        if (! shouldPlay)
+            setRecording (false);
+        playing.store (shouldPlay);
+    }
     bool isPlaying() const noexcept { return playing.load(); }
     void setTempo (double bpm) noexcept { tempo.store (juce::jlimit (40.0, 240.0, bpm)); }
     double getTempo() const noexcept { return tempo.load(); }
     void setSwing (double amount) noexcept { swing.store (juce::jlimit (0.5, 0.75, amount)); }
     double getSwing() const noexcept { return swing.load(); }
+    // Live recording (S7, L3). From stop, recording starts with a one-bar count-in; while
+    // playing it starts at once. Pads, computer keys and MIDI notes go into the pattern that
+    // is playing. The metronome comes on for the recording, unless it was on already.
+    void setRecording (bool shouldRecord) noexcept;
+    bool isRecording() const noexcept { return recording.load(); }
+    bool isRecordingActive() const noexcept { return recordingActive.load(); } // the audio side is still writing
+    int getCountInBeat() const noexcept { return countInBeat.load(); }         // 4 to 1, or 0
+    void setReplace (bool on) noexcept { replace.store (on); }                 // off: overdub
+    bool isReplace() const noexcept { return replace.load(); }
+    void setQuantize (double strength) noexcept { quantize.store (juce::jlimit (0.0, 1.0, strength)); }
+    double getQuantize() const noexcept { return quantize.load(); }
+    // How long after it is made a sound is heard: a player follows what is heard.
+    void setOutputLatency (int samples) noexcept { outputLatency.store (juce::jmax (0, samples)); }
+
     // The step sounding now, or -1 when stopped.
     int getPlayingStep() const noexcept { return playingStep.load(); }
 
@@ -155,6 +174,7 @@ private:
     int padForNote[128];
 
     int kitPadForSlot[chanticleer::StepPattern::numPads];
+    int slotForKitPad (int kitPad) const noexcept; // the pattern row of a kit pad, or -1
 
     juce::String songText() const; // the song as JSON, to spot unsaved changes
 
@@ -185,6 +205,10 @@ private:
     std::atomic<bool> playing { false };
     std::atomic<double> tempo { 120.0 }, swing { 0.5 };
     std::atomic<int> playingStep { -1 };
+    std::atomic<bool> recording { false }, recordingActive { false }, replace { false }, countInWanted { false };
+    std::atomic<double> quantize { 1.0 };
+    std::atomic<int> outputLatency { 0 }, countInBeat { 0 };
+    bool clickOnForRecording = false; // message thread: REC switched the metronome on, so it switches it off again
     bool wasPlaying = false; // audio thread only
 
     chanticleer::PlayEffects effects;

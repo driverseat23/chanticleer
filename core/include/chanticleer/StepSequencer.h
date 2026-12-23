@@ -4,7 +4,7 @@
 // or on with a velocity and an accent, played at a tempo with swing.
 //
 // StepPattern is shared by the window and the audio thread: every step is one
-// atomic byte, so either side can read or change it at any time without locks.
+// atomic number, so either side can read or change it at any time without locks.
 // StepSequencer runs on the audio thread only and is real-time safe (rule 4).
 
 #include <array>
@@ -18,13 +18,14 @@ struct Step
 {
     float velocity = 0.0f; // 0 = off, otherwise 1/127 to 1
     bool accent = false;
+    float nudge = 0.0f; // early (-) or late (+), in steps, up to half a step (S2)
     bool isOn() const noexcept { return velocity > 0.0f; }
 };
 
 // A plain copy of a pattern, for undo.
 struct PatternData
 {
-    std::array<std::array<std::uint8_t, 64>, 16> cells {}; // [pad][step], as in StepPattern
+    std::array<std::array<std::uint32_t, 64>, 16> cells {}; // [pad][step], as in StepPattern
     int length = 16;
 
     bool operator== (const PatternData&) const = default;
@@ -48,8 +49,9 @@ public:
     void setData (const PatternData& data) noexcept;
 
 private:
-    // Bits 0-6: velocity 0-127 (0 = off). Bit 7: accent.
-    std::array<std::array<std::atomic<std::uint8_t>, maxSteps>, numPads> cells {};
+    // Bits 0-6: velocity 0-127 (0 = off). Bit 7: accent. Bits 8-17: nudge in
+    // thousandths of a step, plus 500 (0 to 1000).
+    std::array<std::array<std::atomic<std::uint32_t>, maxSteps>, numPads> cells {};
     std::atomic<int> length { 16 };
 };
 
@@ -80,6 +82,7 @@ public:
     {
         int offset;
         bool firstOfBar; // 4/4 bars of 16 steps for now
+        bool countIn;
     };
 
     static constexpr int maxEventsPerBlock = 1024;
@@ -92,8 +95,23 @@ public:
     double getTempo() const noexcept { return tempo; }
     double getSwing() const noexcept { return swing; }
 
-    // Starts again from step 1.
-    void reset() noexcept;
+    // Starts again from step 1, after countInSteps steps of beats only (the count-in).
+    void reset (int countInSteps = 0) noexcept;
+
+    // Live recording (S7). While a bank is given, recordHit() writes into it, and with
+    // replace on, each old step is wiped the first time the music passes it. Null: off.
+    void setRecording (PatternBank* target, bool replace) noexcept;
+
+    // How much a recorded hit is pulled to its step: 1 = exactly on it, 0 = as played.
+    void setQuantize (double strength) noexcept;
+
+    // Call after process(): a pad was hit this many samples before the end of the block.
+    // It goes to the nearest step of the pattern that was playing then. The hit was
+    // already heard, so the step does not sound again until the loop comes round.
+    void recordHit (int pad, float velocity, double samplesAgo) noexcept;
+
+    // Beats left in the count-in (4, 3, 2, 1), or 0 when it is over.
+    int getCountInBeat() const noexcept;
 
     // Finds the hits and beats inside the next numSamples samples, in time order.
     // Returns the number of events written (at most maxEventsPerBlock).
@@ -118,7 +136,29 @@ public:
     static float accentedVelocity (Step s) noexcept;
 
 private:
+    // What plays at a step, given the sections and the fill at this moment.
+    struct Choice
+    {
+        const StepPattern* pattern;
+        int index;            // in the bank
+        int stepInPattern;
+        int section;
+        std::int64_t sectionStart;
+        bool fill;
+    };
+
+    struct LateHit
+    {
+        double time; // in steps
+        int pad;
+        float velocity;
+    };
+
     double stepTime (std::int64_t step) const noexcept; // in steps, swing applied
+    std::int64_t sampleAt (double time) const noexcept; // the sample where that time falls
+    Choice choose (const StepPattern* single, const PatternBank* bank, bool fillTapped) const noexcept; // for nextStep
+    bool willBeWiped (const Choice& c) const noexcept;
+    void wipe (const Choice& c) noexcept;
     int run (const StepPattern* single, const PatternBank* bank, int numSamples,
              Event* events, Beat* beats, int& numBeats, int maxBeats) noexcept;
 
@@ -134,6 +174,18 @@ private:
     int playingSection = 0;
     std::int64_t sectionStart = 0; // the step where the playing section began
     bool fillActive = false;
+
+    std::uint32_t playedEarly = 0;  // pads of nextStep that already sounded, one bit each
+    std::array<LateHit, 64> lateHits {}; // hits of past steps still to come
+    int numLateHits = 0;
+
+    // Recording
+    struct PlayedStep { std::int64_t step = -1; int index = 0, stepInPattern = 0; };
+    std::array<PlayedStep, 32> played {}; // where the last steps came from
+    PatternBank* recordTarget = nullptr;
+    bool replacing = false;
+    double quantize = 1.0;
+    std::array<std::uint64_t, PatternBank::numSections + 1> wiped {}; // steps already wiped, one bit each
 };
 
 } // namespace chanticleer

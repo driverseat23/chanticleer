@@ -42,6 +42,42 @@ bool ChanticleerProcessor::isBusesLayoutSupported (const BusesLayout& layouts) c
     return out == juce::AudioChannelSet::stereo() || out == juce::AudioChannelSet::mono();
 }
 
+int ChanticleerProcessor::slotForKitPad (int kitPad) const noexcept
+{
+    if (kitPad >= 0)
+        for (int slot = 0; slot < chanticleer::StepPattern::numPads; ++slot)
+            if (kitPadForSlot[slot] == kitPad)
+                return slot;
+    return -1;
+}
+
+void ChanticleerProcessor::setRecording (bool shouldRecord) noexcept
+{
+    if (shouldRecord == recording.load())
+        return;
+    recording.store (shouldRecord);
+    if (shouldRecord)
+    {
+        if (! playing.load())
+        {
+            countInWanted.store (true);
+            playing.store (true);
+        }
+        if (! clickRunning.load())
+        {
+            clickOnForRecording = true;
+            clickRunning.store (true);
+        }
+    }
+    else
+    {
+        countInWanted.store (false);
+        if (clickOnForRecording)
+            clickRunning.store (false);
+        clickOnForRecording = false;
+    }
+}
+
 void ChanticleerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     const auto scratchSize = static_cast<size_t> (std::max (8192, samplesPerBlock * 2));
@@ -79,26 +115,43 @@ void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     // Transport: Play starts the pattern from step 1, with the click on its beats.
     const bool isPlayingNow = playing.load();
     if (isPlayingNow && ! wasPlaying)
-        sequencer.reset();
+        sequencer.reset (countInWanted.exchange (false) ? 4 * chanticleer::StepSequencer::stepsPerBeat : 0);
     wasPlaying = isPlayingNow;
 
     sequencer.setTempo (tempo.load());
     sequencer.setSwing (swing.load());
     click.setTempo (tempo.load());
+    const bool isRecordingNow = isPlayingNow && recording.load();
+    sequencer.setQuantize (quantize.load());
+    sequencer.setRecording (isRecordingNow ? &bank : nullptr, replace.load());
 
     int numSteps = 0, numBeats = 0;
     if (isPlayingNow)
         numSteps = sequencer.process (bank, numSamples, stepEvents.data(), beats.data(), numBeats, static_cast<int> (beats.size()));
-    playingStep.store (isPlayingNow ? sequencer.getCurrentStep() : -1);
-    playingSection.store (isPlayingNow ? sequencer.getPlayingSection() : -1);
+    const int counting = isPlayingNow ? sequencer.getCountInBeat() : 0;
+    countInBeat.store (counting);
+    recordingActive.store (isRecordingNow);
+    playingStep.store (isPlayingNow && counting == 0 ? sequencer.getCurrentStep() : -1);
+    playingSection.store (! isPlayingNow ? -1 : counting > 0 ? bank.queuedSection.load() : sequencer.getPlayingSection());
     fillPlaying.store (isPlayingNow && sequencer.isFillPlaying());
     const auto muted = mutedGroups.load();
 
     // Taps from the window play at the start of this block (at most 32 a block;
     // any more wait for the next one, a few milliseconds later).
+    // A recorded hit is placed where the player heard the music when the finger landed:
+    // earlier than now by the wait for this block and by the sound card's delay.
+    const double latency = outputLatency.load();
+    const double nowMs = juce::Time::getMillisecondCounterHiRes();
     chanticleer::PadHit hit;
     for (int taps = 0; taps < 32 && padHits.pop (hit); ++taps)
+    {
         voices.trigger (hit.pad, hit.velocity);
+        if (isRecordingNow)
+        {
+            const double waited = juce::jlimit (0.0, 200.0, nowMs - hit.timeMs) * getSampleRate() / 1000.0;
+            sequencer.recordHit (slotForKitPad (hit.pad), hit.velocity, numSamples + waited + latency);
+        }
+    }
 
     // Note-ons are read straight from the raw bytes: getMessage() would copy long
     // messages such as SysEx onto the heap, which the audio thread must never do.
@@ -146,6 +199,12 @@ void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             ++midiIt;
             renderUpTo (midiAt);
             voices.trigger (padForNote[note], velocity);
+            if (isRecordingNow)
+            {
+                // The standalone app hands over MIDI notes one block after they were played.
+                const int waited = wrapperType == wrapperType_Standalone ? numSamples : 0;
+                sequencer.recordHit (slotForKitPad (padForNote[note]), velocity, numSamples - midiAt + waited + latency);
+            }
         }
     }
     renderUpTo (numSamples);
@@ -179,7 +238,7 @@ void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             const auto& beat = beats[static_cast<size_t> (b)];
             click.render (clickOut + at, beat.offset - at);
             at = beat.offset;
-            if (clickOn)
+            if (clickOn || beat.countIn) // the count-in is always heard
                 click.trigger (beat.firstOfBar);
         }
         click.render (clickOut + at, numSamples - at);
@@ -242,7 +301,12 @@ juce::var patternToVar (const chanticleer::StepPattern& pattern)
         {
             const auto step = pattern.get (static_cast<int> (pad), s);
             if (step.isOn())
-                hits.add (juce::Array<juce::var> { s, juce::roundToInt (step.velocity * 127.0f), step.accent ? 1 : 0 });
+            {
+                juce::Array<juce::var> hit { s, juce::roundToInt (step.velocity * 127.0f), step.accent ? 1 : 0 };
+                if (const int nudge = juce::roundToInt (step.nudge * 1000.0f); nudge != 0)
+                    hit.add (nudge);
+                hits.add (hit);
+            }
         }
         if (! hits.isEmpty())
             steps->setProperty (juce::Identifier (juce::String (std::string (chanticleer::padSlots[pad].id))), hits);
@@ -270,8 +334,9 @@ void varToPattern (const juce::var& v, chanticleer::StepPattern& out)
             const int step = static_cast<int> ((*fields)[0]);
             const int velocity = juce::jlimit (0, 127, static_cast<int> ((*fields)[1]));
             const bool accent = fields->size() > 2 && static_cast<int> ((*fields)[2]) != 0;
+            const int nudge = fields->size() > 3 ? juce::jlimit (-500, 500, static_cast<int> ((*fields)[3])) : 0;
             if (velocity > 0)
-                out.set (static_cast<int> (pad), step, { static_cast<float> (velocity) / 127.0f, accent });
+                out.set (static_cast<int> (pad), step, { static_cast<float> (velocity) / 127.0f, accent, static_cast<float> (nudge) / 1000.0f });
         }
     }
 }
@@ -303,6 +368,8 @@ juce::Result ChanticleerProcessor::setSong (const juce::var& song)
         return juce::Result::fail ("This song file is damaged: it has no format version.");
     if (version > projectFormatVersion)
         return juce::Result::fail ("This song was saved by a newer Chanticleer. Update the app to open it.");
+
+    setRecording (false);
 
     // Read everything first, so a damaged file changes nothing.
     std::array<chanticleer::StepPattern, chanticleer::PatternBank::fill + 1> read;
@@ -361,6 +428,7 @@ juce::Result ChanticleerProcessor::loadSong (const juce::File& file)
 
 void ChanticleerProcessor::newSong()
 {
+    setRecording (false);
     for (auto& p : bank.patterns)
     {
         p.clear();
@@ -484,6 +552,8 @@ void ChanticleerProcessor::getStateInformation (juce::MemoryBlock& dest)
             obj->setProperty ("songInSongsFolder", songFile.getRelativePathFrom (songsFolder));
         obj->setProperty ("savedSong", savedSongText);
         obj->setProperty ("appearance", appearance.load());
+        obj->setProperty ("quantize", quantize.load());
+        obj->setProperty ("replace", replace.load());
     }
     const auto text = juce::JSON::toString (state, true);
     dest.replaceAll (text.toRawUTF8(), text.getNumBytesAsUTF8());
@@ -499,6 +569,10 @@ void ChanticleerProcessor::setStateInformation (const void* data, int size)
 
     if (state.hasProperty ("appearance"))
         setAppearance (static_cast<int> (state["appearance"]));
+    if (state.hasProperty ("quantize"))
+        setQuantize (static_cast<double> (state["quantize"]));
+    if (state.hasProperty ("replace"))
+        setReplace (static_cast<bool> (state["replace"]));
     const juce::ScopedLock sl (songLock);
     const auto path = state["songFile"].toString();
     songFile = juce::File::isAbsolutePath (path) ? juce::File (path) : juce::File();

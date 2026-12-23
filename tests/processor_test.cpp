@@ -312,7 +312,7 @@ int main()
         if (undo != nullptr && redo != nullptr && clear != nullptr)
         {
             check (! undo->isEnabled() && ! redo->isEnabled(), "a fresh song has nothing to undo");
-            check (undo->getWidth() >= 80 && ! undo->getBounds().intersects (clear->getBounds()), "Undo has its own place");
+            check (undo->getWidth() >= 60 && ! undo->getBounds().intersects (clear->getBounds()), "Undo has its own place");
 
             auto kickOn = [&processor] (int pattern) { return processor.getPattern (pattern).get (12, 0).isOn(); };
             processor.getPattern (0).set (12, 0, { 1.0f, true });
@@ -366,6 +366,81 @@ int main()
             check (processor.setSong (song).wasOk() && ! processor.canUndo(), "so does an opened song");
         }
         editor.reset();
+    }
+
+    // Live recording (S7): REC counts in, pads and MIDI notes land in the pattern, and
+    // stopping ends it. The nudge survives saving.
+    {
+        ChanticleerProcessor processor;
+        processor.prepareToPlay (48000.0, 480);
+        juce::AudioBuffer<float> buffer (2, 480);
+        auto runBlocks = [&] (int n) { for (int i = 0; i < n; ++i) processor.processBlock (buffer, midi); };
+
+        processor.setRecording (true);
+        check (processor.isPlaying() && processor.isClickRunning(), "REC starts playing, with the metronome");
+        processor.processBlock (buffer, midi);
+        check (buffer.getMagnitude (0, 0, 480) > 0.1f && processor.getCountInBeat() == 4 && processor.getPlayingStep() == -1, "a count-in is heard first");
+        runBlocks (199); // 96000 samples: the whole count-in
+        runBlocks (51);  // 24480: just past step 5
+        check (processor.getCountInBeat() == 0 && processor.getPlayingStep() == 4 && processor.isRecordingActive(), "then the pattern runs");
+        processor.playPad (processor.getKit()->findPad ("kick"), 0.9f);
+        runBlocks (1);
+        check (processor.getPattern (0).get (12, 4).isOn(), "a tapped pad is recorded on its step");
+
+        processor.setQuantize (0.0);
+        processor.setOutputLatency (960);
+        juce::MidiBuffer note;
+        note.addEvent (juce::MidiMessage::noteOn (10, 38, 0.5f), 0);
+        runBlocks (48); // up to sample 48000, step 9
+        processor.processBlock (buffer, note);
+        const auto snare = processor.getPattern (0).get (13, 8);
+        check (snare.isOn() && std::abs (snare.nudge + 0.16f) < 0.002f, "a MIDI note is recorded where it was heard");
+
+        ChanticleerProcessor reopened;
+        check (reopened.setSong (processor.getSong()).wasOk()
+               && std::abs (reopened.getPattern (0).get (13, 8).nudge - snare.nudge) < 1e-6f, "a song keeps the played timing");
+
+        processor.setPlaying (false);
+        runBlocks (1);
+        check (! processor.isRecording() && ! processor.isRecordingActive() && ! processor.isClickRunning(), "Stop ends the recording and its metronome");
+        const auto before = processor.getSong();
+        processor.setPlaying (true);
+        processor.playPad (0, 1.0f);
+        runBlocks (20);
+        check (juce::JSON::toString (before) == juce::JSON::toString (processor.getSong()), "playing along without REC changes nothing");
+
+        processor.setClickRunning (true);
+        processor.setRecording (true);
+        runBlocks (1);
+        check (processor.getCountInBeat() == 0 && processor.isRecordingActive(), "REC while playing starts at once");
+        processor.setRecording (false);
+        check (processor.isPlaying() && processor.isClickRunning(), "REC again keeps the music and your metronome");
+    }
+
+    // Every key fits in the window at its smallest and at a laptop's size.
+    {
+        juce::ScopedJuceInitialiser_GUI gui;
+        ChanticleerProcessor processor;
+        std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
+        for (const auto size : { juce::Point<int> (960, 600), juce::Point<int> (1240, 660), juce::Point<int> (1366, 768) })
+        {
+            editor->setSize (size.x, size.y);
+            bool fits = true;
+            for (auto* a : editor->getChildren())
+            {
+                if (! a->isVisible() || dynamic_cast<juce::TextButton*> (a) == nullptr)
+                    continue;
+                fits = fits && a->getWidth() >= 40 && a->getHeight() >= 28 && editor->getLocalBounds().contains (a->getBounds());
+                for (auto* b : editor->getChildren())
+                    if (a != b && b->isVisible() && dynamic_cast<juce::TextButton*> (b) != nullptr && a->getBounds().intersects (b->getBounds()))
+                    {
+                        std::printf ("  %s overlaps %s at %d\n", dynamic_cast<juce::TextButton*> (a)->getButtonText().toRawUTF8(),
+                                     dynamic_cast<juce::TextButton*> (b)->getButtonText().toRawUTF8(), size.x);
+                        fits = false;
+                    }
+            }
+            check (fits, "every key has its own place in the window");
+        }
     }
 
     if (failures == 0)

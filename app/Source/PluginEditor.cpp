@@ -285,6 +285,13 @@ public:
                     g.fillPath (tri);
                 }
 
+                // Played early or late (S2): a mark left or right of the middle.
+                if (step.isOn() && std::abs (step.nudge) >= 0.02f)
+                {
+                    g.setColour (theme (C::on_key));
+                    g.fillRect (juce::Rectangle<float> (3.0f, 8.0f).withCentre ({ cell.getCentreX() + step.nudge * (cell.getWidth() - 10.0f), cell.getBottom() - 11.0f }));
+                }
+
                 if (s == playing)
                 {
                     g.setColour (theme (C::ink));
@@ -360,7 +367,7 @@ public:
             if (! step.isOn())
                 pattern.set (press.row, press.step, { chanticleer::StepPattern::defaultVelocity, false });
             else if (! step.accent)
-                pattern.set (press.row, press.step, { step.velocity, true });
+                pattern.set (press.row, press.step, { step.velocity, true, step.nudge });
             else
                 pattern.set (press.row, press.step, {});
             repaint();
@@ -639,6 +646,9 @@ ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
     key (playButton, "Play", [this] { processor.setPlaying (! processor.isPlaying()); updateTransport(); });
     key (tempoDown, "-", [this] { processor.setTempo (std::ceil (processor.getTempo()) - 1.0); processor.commitEdit (ChanticleerProcessor::EditKind::tempo); updateTransport(); });
     key (tempoUp, "+", [this] { processor.setTempo (std::floor (processor.getTempo()) + 1.0); processor.commitEdit (ChanticleerProcessor::EditKind::tempo); updateTransport(); });
+    key (recordButton, "Rec", [this] { processor.setRecording (! processor.isRecording()); updateTransport(); });
+    recordButton.setTitle ("Record");
+    HardwareLookAndFeel::setRecordKey (recordButton);
     tempoDown.setRepeatSpeed (400, 80); // hold to keep changing
     tempoUp.setRepeatSpeed (400, 80);
     key (clickButton, "Metronome", [this] { processor.setClickRunning (! processor.isClickRunning()); updateTransport(); });
@@ -684,6 +694,10 @@ ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
     };
     typeable (tempoValue, [this] (double v) { processor.setTempo (v); processor.commitEdit (ChanticleerProcessor::EditKind::tempo); });
     typeable (swingValue, [this] (double v) { processor.setSwing (v / 100.0); processor.commitEdit (ChanticleerProcessor::EditKind::swing); });
+    typeable (quantizeValue, [this] (double v) { processor.setQuantize (v / 100.0); });
+    quantizeValue.setFont (Theme::lcd (14.0f));
+    quantizeValue.setJustificationType (juce::Justification::centred);
+    quantizeValue.setTitle ("Quantize strength");
     tempoValue.setFont (Theme::lcd (22.0f));
     swingValue.setFont (Theme::lcd (14.0f));
     swingValue.setJustificationType (juce::Justification::centred);
@@ -739,6 +753,13 @@ ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
     key (swingUp, "+", [this] { processor.setSwing (processor.getSwing() + 0.01); processor.commitEdit (ChanticleerProcessor::EditKind::swing); updateTransport(); });
     swingDown.setRepeatSpeed (400, 80);
     swingUp.setRepeatSpeed (400, 80);
+    // Recording (S7): how strongly hits are pulled to the steps, and overdub or replace.
+    key (quantizeDown, "-", [this] { processor.setQuantize (processor.getQuantize() - 0.05); updateTransport(); });
+    key (quantizeUp, "+", [this] { processor.setQuantize (processor.getQuantize() + 0.05); updateTransport(); });
+    quantizeDown.setRepeatSpeed (400, 80);
+    quantizeUp.setRepeatSpeed (400, 80);
+    key (replaceButton, "Replace", [this] { processor.setReplace (! processor.isReplace()); updateTransport(); });
+    replaceButton.setTitle ("Replace the old beat when recording");
     key (clearButton, "Clear", [this] { processor.getPattern().clear(); processor.commitEdit(); stepGrid->repaint(); });
     key (undoButton, "Undo", [this] { undoOrRedo (false); });
     key (redoButton, "Redo", [this] { undoOrRedo (true); });
@@ -809,7 +830,7 @@ void ChanticleerEditor::themeChanged()
 {
     lookAndFeel.applyTheme();
     mark = theme.createMark();
-    for (auto* l : { &tempoValue, &swingValue })
+    for (auto* l : { &tempoValue, &swingValue, &quantizeValue })
     {
         l->setColour (juce::Label::textColourId, theme (C::lcd_ink));
         l->setColour (juce::Label::outlineColourId, juce::Colours::transparentBlack);
@@ -828,6 +849,10 @@ void ChanticleerEditor::updateTransport()
     playButton.setButtonText (on ? "Stop" : "Play");
     playButton.setToggleState (on, juce::dontSendNotification);
     clickButton.setToggleState (processor.isClickRunning(), juce::dontSendNotification);
+    recordButton.setToggleState (processor.isRecording(), juce::dontSendNotification);
+    replaceButton.setToggleState (processor.isReplace(), juce::dontSendNotification);
+    if (! quantizeValue.isBeingEdited())
+        quantizeValue.setText (juce::String (juce::roundToInt (processor.getQuantize() * 100.0)) + "%", juce::dontSendNotification);
     if (! tempoValue.isBeingEdited())
         tempoValue.setText (juce::String (processor.getTempo(), 1), juce::dontSendNotification);
     if (! swingValue.isBeingEdited())
@@ -910,6 +935,23 @@ void ChanticleerEditor::updateUndoKeys()
     redoButton.setEnabled (processor.canRedo());
 }
 
+// Each time round the loop is its own undo, so one bad pass can go without the rest.
+void ChanticleerEditor::followRecording()
+{
+    const bool recording = processor.isRecordingActive();
+    const int step = processor.getPlayingStep();
+    if ((recording && step < lastRecordedStep) || (wasRecording && ! recording))
+    {
+        processor.commitEdit();
+        updateUndoKeys();
+        repaint (stepsPanel);
+    }
+    if (recording != wasRecording)
+        updateTransport(); // the metronome may have gone off with it
+    lastRecordedStep = recording ? step : -1;
+    wasRecording = recording;
+}
+
 juce::String ChanticleerEditor::shownPatternName() const
 {
     const int shown = processor.getShownPattern();
@@ -924,6 +966,7 @@ void ChanticleerEditor::timerCallback()
         blink = ! blink;
     }
     updateSections();
+    followRecording();
     updateUndoKeys();
 
     // A DAW restored a saved state while the window was open: show it.
@@ -952,7 +995,7 @@ void ChanticleerEditor::timerCallback()
     }
 
     // The section name in the display follows what is playing.
-    const int section = processor.getPlayingSection() * 10 + processor.getShownPattern();
+    const int section = processor.getCountInBeat() * 1000 + processor.getPlayingSection() * 10 + processor.getShownPattern();
     if (section != lastLcdState)
     {
         lastLcdState = section;
@@ -1060,7 +1103,8 @@ void ChanticleerEditor::paint (juce::Graphics& g)
         g.setFont (Theme::lcd (14.0f));
         juce::String info = "BPM";
         const int playing = processor.getPlayingSection();
-        info += "  " + (processor.isFillPlaying() ? juce::String ("FILL")
+        info += "  " + (processor.getCountInBeat() > 0 ? "COUNT " + juce::String (processor.getCountInBeat())
+                         : processor.isFillPlaying() ? juce::String ("FILL")
                                                    : juce::String (sectionNames[playing >= 0 ? playing : processor.getQueuedSection()]).toUpperCase());
         g.drawFittedText (info, r, juce::Justification::centredLeft, 1, 0.9f);
     }
@@ -1076,8 +1120,12 @@ void ChanticleerEditor::paint (juce::Graphics& g)
     // Swing: a small display between its - and + keys, with its name.
     g.setColour (theme (C::ink_muted));
     g.setFont (Theme::silkscreen());
-    g.drawText ("SWING", swingDown.getBounds().withX (swingDown.getX() - 64).withWidth (56), juce::Justification::centredRight);
+    g.drawText ("SWING", swingDown.getBounds().withX (swingDown.getX() - 60).withWidth (52), juce::Justification::centredRight);
     drawLcd (g, theme, swingLcdBox.toFloat());
+    g.setColour (theme (C::ink_muted));
+    g.setFont (Theme::silkscreen());
+    g.drawText ("QUANT", quantizeDown.getBounds().withX (quantizeDown.getX() - 60).withWidth (52), juce::Justification::centredRight);
+    drawLcd (g, theme, quantizeLcdBox.toFloat());
 
     // Footer: what is running, and the appearance switch.
     g.setColour (theme (C::line));
@@ -1115,8 +1163,12 @@ void ChanticleerEditor::resized()
         auto bar = header.reduced (m + 4, (64 - keyH) / 2);
         markBox = bar.removeFromLeft (28).withSizeKeepingCentre (24, 24);
         bar.removeFromLeft (10);
-        wordmarkBox = bar.removeFromLeft (176);
-        chipBox = bar.removeFromLeft (52).withSizeKeepingCentre (52, 22);
+        wordmarkBox = chipBox = {};
+        if (getWidth() >= 1120) // in a small window only the rooster stays, so every key fits
+        {
+            wordmarkBox = bar.removeFromLeft (176);
+            chipBox = bar.removeFromLeft (52).withSizeKeepingCentre (52, 22);
+        }
         bar.removeFromLeft (design::space_6);
 
         if (fullScreenButton.isVisible())
@@ -1132,16 +1184,19 @@ void ChanticleerEditor::resized()
         bar.removeFromRight (design::space_1);
         tempoDown.setBounds (bar.removeFromRight (44));
         bar.removeFromRight (design::space_2);
+        recordButton.setBounds (bar.removeFromRight (76));
+        bar.removeFromRight (design::space_2);
         playButton.setBounds (bar.removeFromRight (96));
         bar.removeFromRight (design::space_6);
 
         // The mode selector only when there is room for it.
-        const bool roomForModes = bar.getWidth() >= 3 * 84;
+        const bool roomForModes = bar.getWidth() >= 3 * 72;
+        const int modeW = juce::jmin (84, bar.getWidth() / 3);
         for (size_t i = 0; i < modeButtons.size(); ++i)
         {
             modeButtons[i].setVisible (roomForModes);
             if (roomForModes)
-                modeButtons[i].setBounds (bar.getX() + static_cast<int> (i) * 84, bar.getY(), 84, keyH);
+                modeButtons[i].setBounds (bar.getX() + static_cast<int> (i) * modeW, bar.getY(), modeW, keyH);
         }
         tempoValue.setBounds (lcdBox.getX() + 12, lcdBox.getY() + 4, 72, lcdBox.getHeight() - 8);
     }
@@ -1225,18 +1280,29 @@ void ChanticleerEditor::resized()
     // Steps: swing and Clear in the panel's title row, the rows below.
     {
         auto titleRow = stepsPanel.reduced (m, 0).withTop (stepsPanel.getY() + 6).withHeight (keyH - 4);
-        clearButton.setBounds (titleRow.removeFromRight (96));
-        titleRow.removeFromRight (design::space_6);
-        swingUp.setBounds (titleRow.removeFromRight (40));
-        titleRow.removeFromRight (design::space_1);
-        swingLcdBox = titleRow.removeFromRight (64);
-        swingValue.setBounds (swingLcdBox.reduced (4, 3));
-        titleRow.removeFromRight (design::space_1);
-        swingDown.setBounds (titleRow.removeFromRight (40));
-        titleRow.removeFromRight (64 + design::space_6); // "SWING"
-        redoButton.setBounds (titleRow.removeFromRight (84));
+        const bool roomy = titleRow.getWidth() >= 1080;
+        const int gap = roomy ? design::space_6 : design::space_3;
+        clearButton.setBounds (titleRow.removeFromRight (roomy ? 88 : 72));
+        titleRow.removeFromRight (gap);
+        auto number = [&titleRow] (juce::TextButton& down, juce::Rectangle<int>& lcd, juce::Label& value, juce::TextButton& up)
+        {
+            up.setBounds (titleRow.removeFromRight (40));
+            titleRow.removeFromRight (design::space_1);
+            lcd = titleRow.removeFromRight (56);
+            value.setBounds (lcd.reduced (4, 3));
+            titleRow.removeFromRight (design::space_1);
+            down.setBounds (titleRow.removeFromRight (40));
+            titleRow.removeFromRight (60); // its name
+        };
+        number (swingDown, swingLcdBox, swingValue, swingUp);
+        titleRow.removeFromRight (gap - 8);
+        number (quantizeDown, quantizeLcdBox, quantizeValue, quantizeUp);
+        titleRow.removeFromRight (gap - 8);
+        replaceButton.setBounds (titleRow.removeFromRight (84));
+        titleRow.removeFromRight (gap);
+        redoButton.setBounds (titleRow.removeFromRight (roomy ? 76 : 60));
         titleRow.removeFromRight (design::space_2);
-        undoButton.setBounds (titleRow.removeFromRight (84));
+        undoButton.setBounds (titleRow.removeFromRight (roomy ? 76 : 60));
         stepGrid->setBounds (stepsPanel.reduced (m, 0).withTrimmedTop (keyH + 8).withTrimmedBottom (m - 4));
     }
 }

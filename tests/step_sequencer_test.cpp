@@ -227,6 +227,128 @@ int main()
         check (allFill && seq.isFillPlaying(), "a quick tap on Fill between two steps plays the fill");
     }
 
+    // Timing nudge (S2): early and late hits land on their exact sample at every block
+    // size, in order, and an early hit on step 1 comes before the loop's bar line.
+    {
+        PatternBank bank;
+        auto& p = bank.patterns[0];
+        p.set (0, 0, { 1.0f, false, -0.25f });
+        p.set (1, 0, { 1.0f, false });
+        p.set (2, 3, { 1.0f, false, 0.5f });
+        p.set (3, 4, { 1.0f, false, -0.5f });
+        p.set (4, 15, { 1.0f, false, 0.1f });
+        const std::vector<Hit> expected { { 0, 0, 1 }, { 0, 1, 1 }, { 21000, 2, 1 }, { 21000, 3, 1 }, { 90600, 4, 1 },
+                                          { 94500, 0, 1 }, { 96000, 1, 1 }, { 117000, 2, 1 }, { 117000, 3, 1 } };
+        for (int block : { 1, 64, 441, 512, 4096, 118000 })
+        {
+            StepSequencer seq;
+            seq.prepare (48000.0);
+            seq.setTempo (120.0);
+            const auto hits = run (seq, bank, 117001, block);
+            bool ok = hits.size() == expected.size();
+            for (size_t i = 0; ok && i < hits.size(); ++i)
+                ok = hits[i].sample == expected[i].sample && hits[i].pad == expected[i].pad;
+            check (ok, "nudged hits land on exact samples, in order, for every block size");
+        }
+        check (p.get (2, 3).nudge == 0.5f && p.get (3, 4).nudge == -0.5f && std::abs (p.get (4, 15).nudge - 0.1f) < 1e-6f, "a step keeps its nudge");
+    }
+
+    // Count-in (S7): one bar of beats, then step 1.
+    {
+        PatternBank bank;
+        bank.patterns[0].set (12, 0, { 1.0f, false });
+        StepSequencer seq;
+        seq.prepare (48000.0);
+        seq.setTempo (120.0);
+        seq.reset (16);
+        std::vector<long long> beats;
+        auto hits = run (seq, bank, 1000, 500, &beats);
+        const int first = seq.getCountInBeat();
+        auto more = run (seq, bank, 72000, 500, &beats);
+        const int last = seq.getCountInBeat();
+        auto start = run (seq, bank, 24000, 500, &beats);
+        check (hits.empty() && more.empty() && start.size() == 1 && start[0].sample == 96000 - 73000, "the pattern waits for the count-in");
+        check (beats.size() == 5, "the count-in has four beats");
+        check (first == 4 && last == 1 && seq.getCountInBeat() == 0, "it counts 4, 3, 2, 1");
+    }
+
+    // Recording: plays silence up to a moment, records a hit there, and looks at what was written.
+    {
+        auto recordAt = [] (double quantize, double sample, int block, PatternBank& bank, std::vector<Hit>* after = nullptr)
+        {
+            StepSequencer seq;
+            seq.prepare (48000.0);
+            seq.setTempo (120.0); // 6000 samples a step
+            seq.setQuantize (quantize);
+            seq.reset (16);
+            seq.setRecording (&bank, false);
+            const auto end = static_cast<long long> (std::ceil ((96000.0 + sample) / block)) * block;
+            run (seq, bank, end, block);
+            seq.recordHit (12, 0.8f, static_cast<double> (end) - 96000.0 - sample);
+            if (after != nullptr)
+            {
+                *after = run (seq, bank, 96000, block);
+                for (auto& h : *after)
+                    h.sample += end - 96000;
+            }
+        };
+
+        for (int block : { 64, 480, 4096 })
+        {
+            PatternBank late, early, half, first, countIn;
+            std::vector<Hit> lateAfter, earlyAfter;
+            recordAt (1.0, 4 * 6000 + 1200, block, late, &lateAfter);
+            check (late.patterns[0].get (12, 4).isOn() && late.patterns[0].get (12, 4).nudge == 0.0f, "a late hit snaps to its step");
+            check (lateAfter.size() == 1 && lateAfter[0].sample == 96000 + 24000, "and is heard again one loop later, on the step");
+
+            recordAt (0.0, 8 * 6000 - 1200, block, early, &earlyAfter);
+            check (std::abs (early.patterns[0].get (12, 8).nudge + 0.2f) < 0.001f, "without quantize an early hit stays early");
+            check (earlyAfter.size() == 1 && earlyAfter[0].sample == 96000 + 48000 - 1200, "it does not sound twice, and comes back exactly as played");
+
+            recordAt (0.5, 4 * 6000 + 1200, block, half);
+            check (std::abs (half.patterns[0].get (12, 4).nudge - 0.1f) < 0.001f, "half quantize pulls it half-way");
+
+            recordAt (1.0, -1200, block, first);
+            check (first.patterns[0].get (12, 0).isOn(), "a hit just before the count-in ends is step 1");
+            recordAt (1.0, -24000, block, countIn);
+            check (countIn.patterns[0].getData() == PatternData {}, "playing along with the count-in records nothing");
+        }
+
+        // A hit just before the bar line, with a section waiting, goes to the new section.
+        PatternBank bank;
+        StepSequencer seq;
+        seq.prepare (48000.0);
+        seq.setTempo (120.0);
+        seq.setRecording (&bank, false);
+        run (seq, bank, 95000, 500);
+        bank.queuedSection = 1;
+        seq.recordHit (13, 1.0f, 0.0);
+        check (bank.patterns[1].get (13, 0).isOn() && ! bank.patterns[0].get (13, 0).isOn(), "a hit on the bar line goes to the section that starts there");
+        run (seq, bank, 2000, 500);
+        seq.recordHit (13, 1.0f, 6000.0 + 1000.0); // heard late: it belongs to the step before
+        check (bank.patterns[0].get (13, 15).isOn(), "a hit heard late still goes to the section it was played in");
+    }
+
+    // Replace: the old beat goes on the first pass, what is played stays on the next ones.
+    {
+        PatternBank bank;
+        for (int s = 0; s < 16; ++s)
+            bank.patterns[0].set (8, s, { 0.5f, false, s == 8 ? -0.3f : 0.0f });
+        bank.patterns[1].set (8, 0, { 0.5f, false });
+        StepSequencer seq;
+        seq.prepare (48000.0);
+        seq.setTempo (120.0);
+        seq.setRecording (&bank, true);
+        auto hits = run (seq, bank, 47000, 480);
+        check (hits.empty() && bank.patterns[0].get (8, 12).isOn(), "the old beat is silent, and goes step by step");
+        seq.recordHit (12, 1.0f, 0.0); // just before step 9
+        hits = run (seq, bank, 96000, 480);
+        check (hits.size() == 0, "nothing old is left to hear, and the new hit does not double");
+        hits = run (seq, bank, 2000, 480);
+        check (hits.size() == 1 && hits[0].pad == 12, "what was played stays on the next pass");
+        check (bank.patterns[1].get (8, 0).isOn(), "a section that was not played is not touched");
+    }
+
     // Tap tempo (L3): steady taps give their tempo; a long pause starts over.
     {
         TapTempo tap;
