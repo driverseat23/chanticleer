@@ -1,0 +1,45 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c2-soft-bounce/perc",
+  "name": "Wood knock",
+  "pad": "perc",
+  "model": "wood_knock",
+  "seed": 3209,
+  "params": {
+    "modes_hz": [
+      118.0,
+      212.0,
+      335.0,
+      560.0
+    ],
+    "gains": [
+      1.0,
+      0.8,
+      0.45,
+      0.25
+    ],
+    "decay_ms": [
+      80.0,
+      52.0,
+      30.0,
+      16.0
+    ],
+    "tap_level": 0.35,
+    "length_ms": 400
+  },
+  "chain": [
+    {
+      "stage": "warm_tape",
+      "drive": 2.8,
+      "lp_hz": 5500.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.35,
+      "decay_pct": 6.0
+    }
+  }
+}

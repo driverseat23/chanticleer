@@ -1,0 +1,38 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c2-soft-bounce/tom-1",
+  "name": "Nylon string",
+  "pad": "tom-1",
+  "model": "nylon_string",
+  "seed": 3208,
+  "params": {
+    "f0_hz": 220.0,
+    "ring_ms": 190.0,
+    "softness": 0.22,
+    "pluck_lp_hz": 2600.0,
+    "pluck_point": 0.18,
+    "body_hz": [
+      105.0,
+      205.0,
+      390.0
+    ],
+    "body_level": 0.9,
+    "double_cents": 9.0,
+    "length_ms": 1100
+  },
+  "chain": [
+    {
+      "stage": "warm_tape",
+      "drive": 2.6,
+      "lp_hz": 5500.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.35,
+      "decay_pct": 6.0
+    }
+  }
+}

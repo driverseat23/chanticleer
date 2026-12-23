@@ -1,0 +1,30 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c2-soft-bounce/hat-closed",
+  "name": "Closed hat",
+  "pad": "hat-closed",
+  "model": "fm_hat",
+  "seed": 3205,
+  "params": {
+    "base_hz": 265.0,
+    "decay_ms": 24.0,
+    "hp_hz": 5200.0,
+    "noise_mix": 0.7,
+    "length_ms": 200
+  },
+  "chain": [
+    {
+      "stage": "warm_tape",
+      "drive": 1.8,
+      "lp_hz": 9500.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.35,
+      "decay_pct": 6.0
+    }
+  }
+}

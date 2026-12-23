@@ -1,0 +1,33 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c2-soft-bounce/shaker",
+  "name": "Shaker",
+  "pad": "shaker",
+  "model": "bead_shaker",
+  "seed": 3207,
+  "params": {
+    "band_hz": [
+      3500.0,
+      9000.0
+    ],
+    "swell_ms": 28.0,
+    "decay_ms": 22.0,
+    "grains_per_s": 2600.0,
+    "length_ms": 220
+  },
+  "chain": [
+    {
+      "stage": "warm_tape",
+      "drive": 1.6,
+      "lp_hz": 9000.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.35,
+      "decay_pct": 6.0
+    }
+  }
+}
