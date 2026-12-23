@@ -19,6 +19,7 @@ HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE))
 import kit_a3_analog_box as a3v1  # noqa: E402
 import kit_a3_v2 as a3v2  # noqa: E402
+import kit_a3_grey_cathedral as a3n  # noqa: E402
 import kit_b1_dusty_break as b1  # noqa: E402
 import kit_c1_broken_toy as c1  # noqa: E402
 import kit_c2_soft_bounce as c2  # noqa: E402
@@ -77,7 +78,7 @@ def render_modal(r, k):
     return b1.finish(x)
 
 
-BANK_C_MODELS = {
+PROTOTYPE_MODELS = {
     "punch_kick": c1.kick, "sub_808": c1.bass_808, "burst_snare": c1.snare,
     "finger_snap": c1.snap, "fm_hat": c1.hat, "music_box": c1.toy_bell,
     "mouth_pop": c1.pop, "rubber_squeak": c1.squeak,
@@ -88,16 +89,19 @@ BANK_C_MODELS = {
     "muted_trumpet": c3.wah,
     "bronze_hat": c4.open_hat, "glass_bell": c4.glass, "water_drop": c4.drop,
     "reverse_swell": c4.swell,
+    "drum_head": a3n.drum, "wired_snare": a3n.snare, "bronze_crash": a3n.crash,
+    "wind_chimes": a3n.chimes,
 }
-BANK_C_STAGES = {
+PROTOTYPE_STAGES = {
     "toy": c1.toy_stage, "warm_tape": c2.tape_stage, "chop": c3.chop_stage,
     "old_record": c3.record_stage, "haze": c4.haze_stage,
+    "gated_hall": a3n.hall_stage,
 }
 
 
-def render_bank_c(r, k):
-    stages = [(BANK_C_STAGES[s["stage"]], s) for s in r["chain"]]
-    return c1.render_hit(BANK_C_MODELS[r["model"]], r["params"], r["seed"],
+def render_prototype(r, k):
+    stages = [(PROTOTYPE_STAGES[s["stage"]], s) for s in r["chain"]]
+    return c1.render_hit(PROTOTYPE_MODELS[r["model"]], r["params"], r["seed"],
                          r["variations"]["drift"], stages, k)
 
 
@@ -106,7 +110,7 @@ RENDERERS = {
     "analog_kick": render_analog_v1, "analog_rim": render_analog_v1,
     "pinged_resonator_kick": render_pinged, "pinged_resonator_rim": render_pinged,
     "modal_kick": render_modal, "modal_snare": render_modal, "modal_hat": render_modal,
-    **{model: render_bank_c for model in BANK_C_MODELS},
+    **{model: render_prototype for model in PROTOTYPE_MODELS},
 }
 
 

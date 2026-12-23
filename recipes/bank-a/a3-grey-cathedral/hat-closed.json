@@ -1,0 +1,65 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "a3-grey-cathedral/hat-closed",
+  "name": "Closed hat",
+  "pad": "hat-closed",
+  "model": "bronze_cymbal",
+  "seed": 137,
+  "params": {
+    "metal_seed": 81,
+    "modes": 320,
+    "lo_hz": 350.0,
+    "hi_hz": 15500.0,
+    "tilt_hz": [
+      350,
+      1000,
+      2600,
+      5000,
+      9000,
+      15500
+    ],
+    "tilt_db": [
+      -17,
+      -19,
+      -11,
+      -5,
+      0,
+      -4
+    ],
+    "fade_db_s": [
+      110,
+      130,
+      140,
+      150,
+      170,
+      220
+    ],
+    "spread_db": 4.0,
+    "tick_level": 1.4,
+    "splash_level": 0.5,
+    "splash_ms": 9.0,
+    "wash_level": 0.4,
+    "wash_ms": 42.0,
+    "length_ms": 700
+  },
+  "chain": [
+    {
+      "stage": "gated_hall",
+      "gate_mix": 0.08,
+      "gate_ms": 120.0,
+      "hall_mix": 0.07,
+      "hall_s": 1.4,
+      "crush": 0.0,
+      "drive": 1.1,
+      "lp_hz": 13000.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.25,
+      "decay_pct": 5.0
+    }
+  }
+}
