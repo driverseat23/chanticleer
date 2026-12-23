@@ -55,15 +55,32 @@ private:
     std::atomic<int> length { 16 };
 };
 
-// The patterns of a song's sections and the fill, for live play (L2). The window
-// picks the section to play next and holds Fill; the audio thread follows.
+// The metres of S4. Steps are always sixteenths; the click falls on quarters, or on
+// eighths in 6/8 and 7/8.
+struct Metre
+{
+    const char* name;
+    int stepsPerBar;
+    int stepsPerClick;
+};
+
+inline constexpr std::array<Metre, 5> metres { { { "4/4", 16, 4 }, { "3/4", 12, 4 }, { "6/8", 12, 2 }, { "5/4", 20, 4 }, { "7/8", 14, 2 } } };
+
+// The patterns of a song: every section has two variations, A and B (S5), and there is
+// one fill. A part is one variation of one section: section x 2, plus 1 for B. The
+// window picks the part to play next (L2) and holds Fill; the audio thread follows.
 struct PatternBank
 {
-    static constexpr int numSections = 5; // Intro, Verse, Chorus, Bridge, Outro
-    static constexpr int fill = numSections; // index of the fill pattern
+    static constexpr int numSections = 8;
+    static constexpr std::array<const char*, numSections> defaultNames { "Intro", "Verse", "Pre-chorus", "Chorus", "Bridge", "Break", "Outro", "Extra" };
+    static constexpr int numVariations = 2;
+    static constexpr int numParts = numSections * numVariations;
+    static constexpr int fill = numParts; // index of the fill pattern
+    static constexpr int numPatterns = numParts + 1;
 
-    std::array<StepPattern, numSections + 1> patterns;
-    std::atomic<int> queuedSection { 0 }; // switches in on the next bar
+    std::array<StepPattern, numPatterns> patterns;
+    std::atomic<int> queuedPart { 0 }; // switches in on the next bar
+    std::atomic<int> metre { 0 };      // into metres
     std::atomic<bool> fillHeld { false };
     mutable std::atomic<bool> fillTapped { false }; // set with fillHeld, so a quick tap between two steps still counts
 };
@@ -81,7 +98,7 @@ public:
     struct Beat
     {
         int offset;
-        bool firstOfBar; // 4/4 bars of 16 steps for now
+        bool firstOfBar;
         bool countIn;
     };
 
@@ -92,6 +109,7 @@ public:
 
     void setTempo (double bpm) noexcept;     // 40 to 240 (S4)
     void setSwing (double amount) noexcept;  // 0.5 (straight) to 0.75 (S3)
+    void setMetre (int index) noexcept;      // into metres (S4)
     double getTempo() const noexcept { return tempo; }
     double getSwing() const noexcept { return swing; }
 
@@ -110,7 +128,7 @@ public:
     // already heard, so the step does not sound again until the loop comes round.
     void recordHit (int pad, float velocity, double samplesAgo) noexcept;
 
-    // Beats left in the count-in (4, 3, 2, 1), or 0 when it is over.
+    // Clicks left in the count-in (4, 3, 2, 1 in 4/4), or 0 when it is over.
     int getCountInBeat() const noexcept;
 
     // Finds the hits and beats inside the next numSamples samples, in time order.
@@ -124,7 +142,7 @@ public:
     int process (const PatternBank& bank, int numSamples,
                  Event* events, Beat* beats, int& numBeats, int maxBeats) noexcept;
 
-    int getPlayingSection() const noexcept { return playingSection; }
+    int getPlayingPart() const noexcept { return playingPart; }
     bool isFillPlaying() const noexcept { return fillActive; }
 
     // The step that is sounding now (0-based), for the window's play light.
@@ -142,7 +160,7 @@ private:
         const StepPattern* pattern;
         int index;            // in the bank
         int stepInPattern;
-        int section;
+        int part;
         std::int64_t sectionStart;
         bool fill;
     };
@@ -165,13 +183,14 @@ private:
     double sampleRate = 48000.0;
     double tempo = 120.0;
     double swing = 0.5;
+    Metre metre = metres[0];
     std::int64_t sampleCount = 0;  // samples since Play
     std::int64_t anchorSample = 0; // where the current tempo took over
     double anchorStep = 0.0;       // the step position at that sample
     double anchorTempo = 120.0;
     std::int64_t nextStep = 0;   // the next step to play
     int currentStep = 0;
-    int playingSection = 0;
+    int playingPart = 0;
     std::int64_t sectionStart = 0; // the step where the playing section began
     bool fillActive = false;
 
@@ -185,7 +204,7 @@ private:
     PatternBank* recordTarget = nullptr;
     bool replacing = false;
     double quantize = 1.0;
-    std::array<std::uint64_t, PatternBank::numSections + 1> wiped {}; // steps already wiped, one bit each
+    std::array<std::uint64_t, PatternBank::numPatterns> wiped {}; // steps already wiped, one bit each
 };
 
 } // namespace chanticleer

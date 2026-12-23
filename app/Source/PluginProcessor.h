@@ -14,6 +14,8 @@
 
 #include <atomic>
 #include <memory>
+#include <utility>
+#include <vector>
 
 // The audio side shared by the standalone app and the VST3 plugin.
 // Plays the factory kit (from pad taps and MIDI notes) and a metronome click.
@@ -50,7 +52,7 @@ public:
 
     // Songs (S9, P5): JSON files with a format version, so old songs always open.
     // Message thread only. See docs/project-format.md.
-    static constexpr int projectFormatVersion = 1;
+    static constexpr int projectFormatVersion = 2;
     static constexpr const char* songFileExtension = ".chanticleer";
     juce::var getSong() const;                         // patterns, tempo, swing
     juce::Result setSong (const juce::var& song);      // leaves everything as it was if it fails
@@ -106,14 +108,33 @@ public:
     int getShownPattern() const noexcept { return shownPattern.load(); }
     void showPattern (int index) noexcept { shownPattern.store (juce::jlimit (0, chanticleer::PatternBank::fill, index)); }
 
-    // Sections (L2): the tapped section starts on the next bar line (at once when stopped).
+    // Sections (L2, S5): the part picked (a section's A or B) starts on the next bar line,
+    // or at once when stopped. Each section remembers which variation was used last.
+    void queuePart (int part) noexcept
+    {
+        part = juce::jlimit (0, chanticleer::PatternBank::numParts - 1, part);
+        bank.queuedPart.store (part);
+        variations[static_cast<size_t> (part / chanticleer::PatternBank::numVariations)].store (part % chanticleer::PatternBank::numVariations);
+        showPattern (part);
+    }
     void queueSection (int section) noexcept
     {
-        bank.queuedSection.store (juce::jlimit (0, chanticleer::PatternBank::numSections - 1, section));
-        showPattern (section);
+        section = juce::jlimit (0, chanticleer::PatternBank::numSections - 1, section);
+        queuePart (section * chanticleer::PatternBank::numVariations + variations[static_cast<size_t> (section)].load());
     }
-    int getQueuedSection() const noexcept { return bank.queuedSection.load(); }
-    int getPlayingSection() const noexcept { return playingSection.load(); } // -1 when stopped
+    juce::String getSectionName (int section) const;
+    void setSectionName (int section, const juce::String& name); // an empty name goes back to the usual one
+
+    // Metre of the whole song (S4), into chanticleer::metres. Patterns keep their number of bars.
+    int getMetre() const noexcept { return bank.metre.load(); }
+    void setMetre (int metre) noexcept;
+    int getStepsPerBar() const noexcept { return chanticleer::metres[static_cast<size_t> (getMetre())].stepsPerBar; }
+    int getMaxSteps() const noexcept { return juce::jmin (chanticleer::StepPattern::maxSteps, maxBars * getStepsPerBar()); }
+    static constexpr int maxBars = 4;
+
+    int getQueuedPart() const noexcept { return bank.queuedPart.load(); }
+    int getPlayingPart() const noexcept { return playingPart.load(); } // -1 when stopped
+    int getPlayingPattern() const noexcept { return isFillPlaying() ? chanticleer::PatternBank::fill : getPlayingPart(); }
     void setFillHeld (bool held) noexcept
     {
         if (held)
@@ -196,7 +217,12 @@ private:
     std::atomic<int> appearance { 2 };
 
     chanticleer::PatternBank bank;
-    std::atomic<int> shownPattern { 0 }, playingSection { -1 };
+    std::array<std::atomic<int>, chanticleer::PatternBank::numSections> variations {}; // 0: A, 1: B
+    mutable juce::CriticalSection namesLock; // a DAW may save or restore from another thread (never the audio thread)
+    std::array<juce::String, chanticleer::PatternBank::numSections> sectionNames;
+    void resetNames();
+    void showFirstPart();
+    std::atomic<int> shownPattern { 0 }, playingPart { -1 };
     std::atomic<bool> fillPlaying { false };
     std::atomic<unsigned> mutedGroups { 0 };
     chanticleer::StepSequencer sequencer;

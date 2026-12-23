@@ -157,8 +157,8 @@ int main()
         p.setPlaying (true);
         const auto audio = render (p, 48000.0, 4.5, 300, false, [&p] (long long at)
         {
-            if (at >= 100000 && p.getQueuedSection() == 0)
-                p.queueSection (1); // tapped during bar 2
+            if (at >= 100000 && p.getQueuedPart() == 0)
+                p.queuePart (1); // tapped during bar 2
         });
         // The rim must start exactly on bar 3 (sample 192000) and not before.
         bool silentBefore = true;

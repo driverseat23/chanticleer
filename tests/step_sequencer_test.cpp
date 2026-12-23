@@ -195,11 +195,11 @@ int main()
         const long long bar = 96000;
 
         auto hits = run (seq, bank, 50000, 512);
-        check (hits.size() == 1 && hits[0].pad == 0 && seq.getPlayingSection() == 0, "Play starts the first section");
+        check (hits.size() == 1 && hits[0].pad == 0 && seq.getPlayingPart() == 0, "Play starts the first section");
 
-        bank.queuedSection = 1; // tapped half-way through bar 1
+        bank.queuedPart = 1; // tapped half-way through bar 1
         hits = run (seq, bank, bar * 2 - 50000, 512);
-        check (hits.size() == 1 && hits[0].pad == 1 && hits[0].sample == bar - 50000 && seq.getPlayingSection() == 1,
+        check (hits.size() == 1 && hits[0].pad == 1 && hits[0].sample == bar - 50000 && seq.getPlayingPart() == 1,
                "a tapped section starts exactly on the next bar line");
 
         // Bar 3: hold Fill just before step 5, let go just before step 9.
@@ -321,7 +321,7 @@ int main()
         seq.setTempo (120.0);
         seq.setRecording (&bank, false);
         run (seq, bank, 95000, 500);
-        bank.queuedSection = 1;
+        bank.queuedPart = 1;
         seq.recordHit (13, 1.0f, 0.0);
         check (bank.patterns[1].get (13, 0).isOn() && ! bank.patterns[0].get (13, 0).isOn(), "a hit on the bar line goes to the section that starts there");
         run (seq, bank, 2000, 500);
@@ -347,6 +347,46 @@ int main()
         hits = run (seq, bank, 2000, 480);
         check (hits.size() == 1 && hits[0].pad == 12, "what was played stays on the next pass");
         check (bank.patterns[1].get (8, 0).isOn(), "a section that was not played is not touched");
+    }
+
+    // Metres (S4): bars, clicks and the count-in follow the metre.
+    {
+        const struct { int metre; int steps; int clicks; } cases[] = { { 0, 16, 4 }, { 1, 12, 3 }, { 2, 12, 6 }, { 3, 20, 5 }, { 4, 14, 7 } };
+        for (const auto& c : cases)
+        {
+            PatternBank bank;
+            for (auto& p : bank.patterns)
+                p.setLength (c.steps);
+            bank.patterns[0].set (0, 0, { 1.0f, false });
+            bank.patterns[1].set (1, 0, { 1.0f, false });
+            StepSequencer seq;
+            seq.prepare (48000.0);
+            seq.setTempo (120.0);
+            seq.setMetre (c.metre);
+            seq.reset (c.steps);
+            const long long bar = 6000LL * c.steps;
+            std::vector<long long> beats;
+            auto hits = run (seq, bank, 100, 100, &beats);
+            check (hits.empty() && seq.getCountInBeat() == c.clicks, "the count-in counts the metre's beats");
+            hits = run (seq, bank, bar + 1000, 480, &beats);
+            check (hits.size() == 1 && hits[0].sample == bar - 100 && seq.getCountInBeat() == 0, "and lasts one bar");
+            bank.queuedPart = 1;
+            hits = run (seq, bank, bar, 480, &beats);
+            check (hits.size() == 1 && hits[0].pad == 1 && hits[0].sample == bar - 1100, "a section starts on the metre's own bar line");
+            check (beats.size() == static_cast<size_t> (2 * c.clicks + 1), "a bar has the right number of clicks");
+        }
+    }
+
+    // A long pattern: 64 steps play right through, and a section still changes on a bar line.
+    {
+        PatternBank bank;
+        bank.patterns[0].setLength (64);
+        bank.patterns[0].set (0, 63, { 1.0f, false });
+        StepSequencer seq;
+        seq.prepare (48000.0);
+        seq.setTempo (120.0);
+        const auto hits = run (seq, bank, 6000LL * 128, 1000);
+        check (hits.size() == 2 && hits[0].sample == 6000LL * 63 && hits[1].sample == 6000LL * 127, "a four-bar pattern plays to its end and loops");
     }
 
     // Tap tempo (L3): steady taps give their tempo; a long pause starts over.

@@ -11,7 +11,7 @@ using C = design::Colour;
 
 namespace
 {
-constexpr const char* sectionNames[PatternBank::numSections] = { "Intro", "Verse", "Chorus", "Bridge", "Outro" };
+constexpr const char* variationNames[PatternBank::numVariations] = { "A", "B" };
 constexpr const char* muteNames[chanticleer::numDrumFamilies] = { "Kick", "Snare", "Hats", "Perc" };
 
 // The design system's instrument colours, the same in both themes and in Henhouse.
@@ -160,11 +160,13 @@ public:
             g.drawRoundedRectangle (r.expanded (0.5f), radius + 1.0f, 3.0f);
         }
 
-        const auto inner = r.reduced (10.0f, 8.0f).withTrimmedBottom (5.0f);
+        // In a small window the name goes above the key letter, so both can be read.
+        const bool narrow = getWidth() < 90;
+        const auto inner = r.reduced (narrow ? 7.0f : 10.0f, narrow ? 4.0f : 8.0f).withTrimmedBottom (5.0f);
         g.setColour (theme (C::on_key).withMultipliedAlpha (alpha));
         g.setFont (Theme::label (15.0f, true));
-        g.drawFittedText (padLabel (slot), inner.withTrimmedRight (30.0f).toNearestInt(),
-                          juce::Justification::bottomLeft, 2, 0.85f);
+        g.drawFittedText (padLabel (slot), (narrow ? inner.withHeight (16.0f) : inner.withTrimmedRight (30.0f)).toNearestInt(),
+                          narrow ? juce::Justification::centredLeft : juce::Justification::bottomLeft, narrow ? 1 : 2, narrow ? 0.7f : 0.85f);
 
         // The computer key for this pad (U5), next to the LED.
         g.setColour (theme (C::on_key).withMultipliedAlpha (0.6f * alpha));
@@ -197,7 +199,7 @@ private:
 
 //==============================================================================
 // The step rows (StepRow.md, S1, S2): one row per pad the kit has a sound for,
-// 16 steps, for the section shown. Tap a step: off, on, accent, off. Drag up or
+// one bar of steps at a time, for the pattern shown. Tap a step: off, on, accent, off. Drag up or
 // down to set its loudness. Tap a row's pad key to hear the pad.
 class ChanticleerEditor::StepGrid final : public juce::Component, private juce::Timer
 {
@@ -219,11 +221,14 @@ public:
     void paint (juce::Graphics& g) override
     {
         const auto& pattern = processor.getPattern();
-        const int playing = processor.getPlayingStep();
+        const int columns = processor.getStepsPerBar();
+        const int first = bar * columns;
+        const int length = pattern.getLength();
+        const int playing = isShownPlaying() ? processor.getPlayingStep() - first : -1; // in this bar
         const float radius = static_cast<float> (design::radius_md);
 
         // LEDs above the columns: the step playing now.
-        for (int s = 0; s < steps; ++s)
+        for (int s = 0; s < columns; ++s)
         {
             const auto cell = cellBounds (0, s).toFloat();
             const auto led = juce::Rectangle<float> (8.0f, 8.0f).withCentre ({ cell.getCentreX(), ledRow / 2.0f });
@@ -253,13 +258,19 @@ public:
             g.drawFittedText (upper (slot.displayName), padKey.reduced (8.0f, 0.0f).withTrimmedBottom (3.0f).toNearestInt(),
                               juce::Justification::centred, 1, 0.8f);
 
-            for (int s = 0; s < steps; ++s)
+            for (int s = 0; s < columns; ++s)
             {
                 const auto cell = cellBounds (row, s).toFloat();
-                const auto step = pattern.get (rows[r], s);
+                if (first + s >= length) // past the end of the pattern
+                {
+                    g.setColour (theme (C::line));
+                    g.drawRoundedRectangle (cell, radius, 1.0f);
+                    continue;
+                }
+                const auto step = pattern.get (rows[r], first + s);
 
-                // Groups of 4 steps alternate key and panel, so the beats read at a glance.
-                g.setColour (theme ((s / 4) % 2 == 0 ? C::key : C::panel));
+                // Groups of steps alternate key and panel, so the beats read at a glance.
+                g.setColour (theme (groupOf (s) % 2 == 0 ? C::key : C::panel));
                 g.fillRoundedRectangle (cell, radius);
 
                 if (step.isOn())
@@ -329,12 +340,13 @@ public:
                 processor.playPad (kitPadFor (rows[r]), 0.85f);
                 return;
             }
-            for (int s = 0; s < steps; ++s)
-                if (cellBounds (row, s).expanded (gap / 2 + 2, gap / 2).contains (pos))
+            const int columns = processor.getStepsPerBar();
+            for (int s = 0; s < columns; ++s)
+                if (bar * columns + s < processor.getPattern().getLength() && cellBounds (row, s).expanded (gap / 2 + 2, gap / 2).contains (pos))
                 {
                     press.pattern = &processor.getPattern();
                     press.row = rows[r];
-                    press.step = s;
+                    press.step = bar * columns + s;
                     return;
                 }
         }
@@ -377,8 +389,33 @@ public:
         press = {};
     }
 
+    // A longer pattern shows one bar at a time. While it plays, the bar follows the
+    // music, until a bar key is tapped; the next Play or section follows again.
+    int getNumBars() const
+    {
+        const int columns = processor.getStepsPerBar();
+        return juce::jlimit (1, ChanticleerProcessor::maxBars, (processor.getPattern().getLength() + columns - 1) / columns);
+    }
+    int getBar() const noexcept { return bar; }
+    void showBar (int newBar)
+    {
+        following = false;
+        bar = juce::jlimit (0, getNumBars() - 1, newBar);
+        repaint();
+    }
+
 private:
-    static constexpr int steps = 16;
+    bool isShownPlaying() const { return processor.getPlayingStep() >= 0 && processor.getPlayingPattern() == processor.getShownPattern(); }
+
+    // The beats of a bar: fours, or 6+6 in 6/8 and 4+4+6 (2+2+3 eighths) in 7/8.
+    int groupOf (int s) const
+    {
+        const auto& metre = chanticleer::metres[static_cast<size_t> (processor.getMetre())];
+        if (metre.stepsPerClick == 2)
+            return metre.stepsPerBar == 12 ? s / 6 : juce::jmin (2, s / 4);
+        return s / 4;
+    }
+
     static constexpr int padKeyWidth = 112;
     static constexpr int gap = 4;
     static constexpr int ledRow = 16;
@@ -400,7 +437,7 @@ private:
     int rowHeight() const
     {
         const int n = juce::jmax (1, static_cast<int> (rows.size()));
-        return juce::jlimit (28, design::touch_min + 12, (getHeight() - ledRow) / n);
+        return juce::jlimit (20, design::touch_min + 12, (getHeight() - ledRow) / n);
     }
 
     juce::Rectangle<int> padKeyBounds (int r) const
@@ -412,8 +449,9 @@ private:
     {
         const int groupGap = 10;
         const int left = padKeyWidth + design::space_3;
-        const float cellW = static_cast<float> (getWidth() - left - 3 * groupGap - (steps - 1) * gap) / steps;
-        const int x = left + static_cast<int> (static_cast<float> (s) * (cellW + gap)) + (s / 4) * groupGap;
+        const int columns = processor.getStepsPerBar();
+        const float cellW = static_cast<float> (getWidth() - left - groupOf (columns - 1) * groupGap - (columns - 1) * gap) / static_cast<float> (columns);
+        const int x = left + static_cast<int> (static_cast<float> (s) * (cellW + gap)) + groupOf (s) * groupGap;
         return { x, ledRow + r * rowHeight() + gap / 2, static_cast<int> (cellW), rowHeight() - gap };
     }
 
@@ -421,6 +459,15 @@ private:
     {
         const int now = processor.getPlayingStep();
         const auto* shown = &processor.getPattern();
+        if (shown != lastPattern || (now >= 0 && lastStep < 0))
+        {
+            following = true;
+            if (shown != lastPattern)
+                bar = 0;
+        }
+        if (following && isShownPlaying())
+            bar = now / processor.getStepsPerBar();
+        bar = juce::jlimit (0, getNumBars() - 1, bar);
         if (now != lastStep || shown != lastPattern)
         {
             lastStep = now;
@@ -434,6 +481,8 @@ private:
     std::vector<int> rows;
     std::array<Press, 16> presses {};
     int lastStep = -2;
+    int bar = 0;
+    bool following = true;
     const chanticleer::StepPattern* lastPattern = nullptr;
 };
 
@@ -619,6 +668,188 @@ private:
 };
 
 //==============================================================================
+// EDIT: length, metre, copy and paste for the pattern shown (S1, S4, S5, S8), over
+// the whole screen. A tap outside it, or DONE, closes it.
+class ChanticleerEditor::PatternEditor final : public juce::Component
+{
+public:
+    PatternEditor (ChanticleerProcessor& p, const Theme& t, std::optional<chanticleer::PatternData>& clip)
+        : processor (p), theme (t), clipboard (clip)
+    {
+        auto key = [this] (juce::TextButton& b, const juce::String& label, std::function<void()> action)
+        {
+            b.setButtonText (label);
+            b.onClick = std::move (action);
+            keyOnly (b);
+            addAndMakeVisible (b);
+        };
+
+        key (barLess, "- Bar", [this] { changeLength (-processor.getStepsPerBar()); });
+        key (stepLess, "- 1", [this] { changeLength (-1); });
+        key (stepMore, "+ 1", [this] { changeLength (1); });
+        key (barMore, "+ Bar", [this] { changeLength (processor.getStepsPerBar()); });
+
+        for (size_t m = 0; m < metreKeys.size(); ++m)
+            key (metreKeys[m], chanticleer::metres[m].name, [this, m] { processor.setMetre (static_cast<int> (m)); changed(); });
+
+        key (copy, "Copy", [this] { clipboard = processor.getPattern().getData(); refresh(); });
+        key (paste, "Paste", [this]
+        {
+            if (clipboard.has_value())
+            {
+                processor.getPattern().setData (*clipboard);
+                changed();
+            }
+        });
+        key (twice, "Double", [this]
+        {
+            // The pattern twice in a row, to vary the second half.
+            auto data = processor.getPattern().getData();
+            const int length = data.length;
+            if (length * 2 > processor.getMaxSteps())
+                return;
+            for (auto& row : data.cells)
+                std::copy_n (row.begin(), length, row.begin() + length);
+            data.length = length * 2;
+            processor.getPattern().setData (data);
+            changed();
+        });
+        key (clear, "Clear", [this] { processor.getPattern().clear(); changed(); });
+
+        key (toOther, "Copy to B", [this]
+        {
+            const int shown = processor.getShownPattern();
+            if (shown == PatternBank::fill)
+                return;
+            processor.getPattern (shown ^ 1).setData (processor.getPattern().getData());
+            processor.queuePart (shown ^ 1);
+            changed();
+        });
+        key (rename, "Rename", [this] { if (onRename) onRename(); });
+        key (done, "Done", [this] { if (onClose) onClose(); });
+        refresh();
+    }
+
+    std::function<void()> onChange, onRename, onClose;
+    std::function<juce::String()> getName;
+
+    void refresh()
+    {
+        const int length = processor.getPattern().getLength();
+        const int shown = processor.getShownPattern();
+        const bool isFill = shown == PatternBank::fill;
+        barLess.setEnabled (length > processor.getStepsPerBar());
+        stepLess.setEnabled (length > 1);
+        stepMore.setEnabled (length < processor.getMaxSteps());
+        barMore.setEnabled (length < processor.getMaxSteps());
+        for (size_t m = 0; m < metreKeys.size(); ++m)
+            metreKeys[m].setToggleState (static_cast<int> (m) == processor.getMetre(), juce::dontSendNotification);
+        paste.setEnabled (clipboard.has_value());
+        twice.setEnabled (length * 2 <= processor.getMaxSteps());
+        toOther.setButtonText (isFill || shown % 2 == 0 ? "Copy to B" : "Copy to A");
+        toOther.setEnabled (! isFill);
+        rename.setEnabled (! isFill);
+        repaint();
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (theme (C::chassis).withAlpha (0.6f));
+        drawPanel (g, theme, box, juce::String (juce::CharPointer_UTF8 ("Edit \xc2\xb7 ")) + (getName ? getName() : juce::String()));
+        g.setColour (theme (C::ink_muted));
+        g.setFont (Theme::silkscreen());
+        const char* names[] = { "LENGTH", "METRE", "PATTERN", "SECTION" };
+        for (size_t i = 0; i < rowNames.size(); ++i)
+            g.drawText (names[i], rowNames[i], juce::Justification::centredLeft);
+
+        drawLcd (g, theme, lcd.toFloat());
+        g.setColour (theme (C::lcd_ink));
+        g.setFont (Theme::lcd (16.0f));
+        const int length = processor.getPattern().getLength(), perBar = processor.getStepsPerBar();
+        auto text = juce::String (length) + (length == 1 ? " step" : " steps");
+        if (length % perBar == 0)
+            text << juce::String (juce::CharPointer_UTF8 (" \xc2\xb7 ")) << length / perBar << (length == perBar ? " bar" : " bars");
+        g.drawFittedText (text, lcd.reduced (6, 0), juce::Justification::centred, 1, 0.8f);
+    }
+
+    void resized() override
+    {
+        const int rowH = design::touch_min, gap = design::space_2;
+        box = getLocalBounds().withSizeKeepingCentre (juce::jmin (640, getWidth() - 40), panelTitle + 5 * (rowH + design::space_3) + design::space_2);
+        auto inner = box.reduced (design::space_4, 0).withTrimmedTop (panelTitle);
+        auto row = [&] (size_t index)
+        {
+            auto r = inner.removeFromTop (rowH);
+            inner.removeFromTop (design::space_3);
+            rowNames[index] = r.removeFromLeft (88);
+            return r;
+        };
+        auto spread = [gap] (juce::Rectangle<int> r, std::initializer_list<juce::Component*> keys)
+        {
+            const int n = static_cast<int> (keys.size());
+            const int w = (r.getWidth() - (n - 1) * gap) / n;
+            for (auto* k : keys)
+            {
+                k->setBounds (r.removeFromLeft (w));
+                r.removeFromLeft (gap);
+            }
+        };
+
+        auto lengthRow = row (0);
+        const int w = 72;
+        barLess.setBounds (lengthRow.removeFromLeft (w));
+        lengthRow.removeFromLeft (gap);
+        stepLess.setBounds (lengthRow.removeFromLeft (w - 16));
+        barMore.setBounds (lengthRow.removeFromRight (w));
+        lengthRow.removeFromRight (gap);
+        stepMore.setBounds (lengthRow.removeFromRight (w - 16));
+        lcd = lengthRow.reduced (gap, 0);
+
+        spread (row (1), { &metreKeys[0], &metreKeys[1], &metreKeys[2], &metreKeys[3], &metreKeys[4] });
+        spread (row (2), { &copy, &paste, &twice, &clear });
+        spread (row (3), { &toOther, &rename });
+        done.setBounds (inner.removeFromTop (rowH).removeFromRight (120));
+    }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (! box.contains (e.getPosition()) && onClose)
+            onClose();
+    }
+
+private:
+    void changed()
+    {
+        processor.commitEdit();
+        refresh();
+        if (onChange)
+            onChange();
+    }
+
+    // By a bar: to the next whole bar.
+    void changeLength (int by)
+    {
+        auto& pattern = processor.getPattern();
+        const int perBar = processor.getStepsPerBar(), length = pattern.getLength();
+        int wanted = length + by;
+        if (by == perBar)
+            wanted = (length / perBar + 1) * perBar;
+        else if (by == -perBar)
+            wanted = juce::jmax (perBar, ((length - 1) / perBar) * perBar);
+        pattern.setLength (juce::jlimit (1, processor.getMaxSteps(), wanted));
+        changed();
+    }
+
+    ChanticleerProcessor& processor;
+    const Theme& theme;
+    std::optional<chanticleer::PatternData>& clipboard;
+    juce::TextButton barLess, stepLess, stepMore, barMore, copy, paste, twice, clear, toOther, rename, done;
+    std::array<juce::TextButton, chanticleer::metres.size()> metreKeys;
+    std::array<juce::Rectangle<int>, 4> rowNames;
+    juce::Rectangle<int> box, lcd;
+};
+
+//==============================================================================
 ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
     : AudioProcessorEditor (&p), processor (p)
 {
@@ -716,7 +947,20 @@ ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
 
     // Sections (L2): tap one and it starts on the next bar; hold Fill for a fill.
     for (size_t i = 0; i < sectionButtons.size(); ++i)
-        key (sectionButtons[i], sectionNames[i], [this, i] { processor.queueSection (static_cast<int> (i)); updateSections(); });
+    {
+        key (sectionButtons[i], processor.getSectionName (static_cast<int> (i)), [this, i] { processor.queueSection (static_cast<int> (i)); updateSections(); });
+        HardwareLookAndFeel::setSmallText (sectionButtons[i]);
+    }
+    // Its A or B variation (S5), also from the next bar.
+    for (size_t v = 0; v < variationButtons.size(); ++v)
+    {
+        key (variationButtons[v], variationNames[v], [this, v]
+        {
+            processor.queuePart (processor.getQueuedPart() / PatternBank::numVariations * PatternBank::numVariations + static_cast<int> (v));
+            updateSections();
+        });
+        variationButtons[v].setTitle (juce::String ("Variation ") + variationNames[v]);
+    }
     fillButton = std::make_unique<HoldKey>();
     fillButton->setButtonText ("Hold fill");
     fillButton->onHold = [this] (bool down) { pressFill (down); };
@@ -760,11 +1004,17 @@ ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
     quantizeUp.setRepeatSpeed (400, 80);
     key (replaceButton, "Replace", [this] { processor.setReplace (! processor.isReplace()); updateTransport(); });
     replaceButton.setTitle ("Replace the old beat when recording");
-    key (clearButton, "Clear", [this] { processor.getPattern().clear(); processor.commitEdit(); stepGrid->repaint(); });
+    key (editButton, "Edit", [this] { openPatternEditor(); });
+    editButton.setTitle ("Edit pattern: length, metre, copy, clear");
     key (undoButton, "Undo", [this] { undoOrRedo (false); });
     key (redoButton, "Redo", [this] { undoOrRedo (true); });
     stepGrid = std::make_unique<StepGrid> (processor, theme);
     addAndMakeVisible (*stepGrid);
+    for (size_t b = 0; b < barButtons.size(); ++b)
+    {
+        key (barButtons[b], juce::String (b + 1), [this, b] { stepGrid->showBar (static_cast<int> (b)); updateBars(); });
+        barButtons[b].setTitle ("Bar " + juce::String (b + 1));
+    }
 
     // Appearance: Light, Dark or System (the default, following Windows).
     const char* looks[] = { "Light", "Dark", "System" };
@@ -792,6 +1042,7 @@ ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
     updateTransport();
     updateSections();
     updateUndoKeys();
+    updateBars();
 
     setWantsKeyboardFocus (true);
     setResizable (true, true);
@@ -813,6 +1064,8 @@ ChanticleerEditor::~ChanticleerEditor()
 {
     saveDialog = nullptr;
     songPicker = nullptr;
+    nameDialog = nullptr;
+    patternEditor = nullptr;
     theme.onChange = nullptr;
     auto& desktop = juce::Desktop::getInstance();
     if (desktop.getKioskModeComponent() == getTopLevelComponent())
@@ -863,15 +1116,34 @@ void ChanticleerEditor::updateTransport()
 void ChanticleerEditor::updateSections()
 {
     const bool playing = processor.isPlaying();
-    const int now = processor.getPlayingSection();
-    const int queued = processor.getQueuedSection();
+    const int now = processor.getPlayingPart();
+    const int queued = processor.getQueuedPart();
+    const int nowSection = now >= 0 ? now / PatternBank::numVariations : -1;
+    const int queuedSection = queued / PatternBank::numVariations;
     for (size_t i = 0; i < sectionButtons.size(); ++i)
     {
         const int s = static_cast<int> (i);
         // On: the section playing. A tapped section blinks until its bar comes.
-        const bool on = playing ? (s == now || (s == queued && queued != now && blink)) : s == queued;
+        const bool on = playing && now >= 0 ? (s == nowSection || (s == queuedSection && blink)) : s == queuedSection;
         if (sectionButtons[i].getToggleState() != on)
             sectionButtons[i].setToggleState (on, juce::dontSendNotification);
+
+        const auto name = processor.getSectionName (s);
+        if (sectionButtons[i].getTitle() != name)
+        {
+            sectionButtons[i].setTitle (name);
+            // A long name goes on two lines where it has a space or a hyphen.
+            sectionButtons[i].setButtonText (name.length() <= 7 ? name : name.replace ("-", "-\n").replace (" ", "\n"));
+        }
+    }
+    for (size_t v = 0; v < variationButtons.size(); ++v)
+    {
+        // For the section picked: its variation, blinking until its bar comes.
+        const bool isQueued = queued % PatternBank::numVariations == static_cast<int> (v);
+        const bool isNow = now >= 0 && nowSection == queuedSection && now % PatternBank::numVariations == static_cast<int> (v);
+        const bool on = playing && now >= 0 && now != queued ? (isNow || (isQueued && blink)) : isQueued;
+        if (variationButtons[v].getToggleState() != on)
+            variationButtons[v].setToggleState (on, juce::dontSendNotification);
     }
     const bool fillOn = processor.isFillPlaying() || processor.isFillHeld() || processor.getShownPattern() == PatternBank::fill;
     if (fillButton->getToggleState() != fillOn)
@@ -885,7 +1157,7 @@ void ChanticleerEditor::pressFill (bool down)
         // Letting go always ends the fill, even if playback stopped while it was held.
         processor.setFillHeld (false);
         if (fillShownByHold)
-            processor.showPattern (processor.getQueuedSection());
+            processor.showPattern (processor.getQueuedPart());
         fillShownByHold = false;
     }
     else if (processor.isPlaying())
@@ -899,7 +1171,7 @@ void ChanticleerEditor::pressFill (bool down)
     {
         // Stopped: a tap shows the fill's steps to edit; another tap goes back.
         const bool showingFill = processor.getShownPattern() == PatternBank::fill;
-        processor.showPattern (showingFill ? processor.getQueuedSection() : PatternBank::fill);
+        processor.showPattern (showingFill ? processor.getQueuedPart() : PatternBank::fill);
     }
     updateSections();
     repaint (stepsPanel);
@@ -925,7 +1197,77 @@ void ChanticleerEditor::undoOrRedo (bool redo)
     updateTransport();
     updateSections();
     updateUndoKeys();
+    updateBars();
+    if (patternEditor != nullptr)
+        patternEditor->refresh();
     repaint (stepsPanel);
+}
+
+// The bar keys, only for a pattern longer than one bar.
+void ChanticleerEditor::updateBars()
+{
+    const int bars = stepGrid->getNumBars();
+    for (size_t b = 0; b < barButtons.size(); ++b)
+    {
+        barButtons[b].setVisible (bars > 1 && static_cast<int> (b) < bars);
+        barButtons[b].setToggleState (static_cast<int> (b) == stepGrid->getBar(), juce::dontSendNotification);
+    }
+}
+
+void ChanticleerEditor::openPatternEditor()
+{
+    patternEditor = std::make_unique<PatternEditor> (processor, theme, clipboard);
+    patternEditor->getName = [this] { return shownPatternName(); };
+    patternEditor->onChange = [this] { patternEdited(); };
+    patternEditor->onRename = [this] { renameSection(); };
+    patternEditor->onClose = [this]
+    {
+        // Close it after this click has finished.
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<ChanticleerEditor> (this)]
+        {
+            if (safe != nullptr)
+            {
+                safe->patternEditor = nullptr;
+                safe->grabKeyboardFocus();
+            }
+        });
+    };
+    addAndMakeVisible (*patternEditor);
+    patternEditor->setBounds (getLocalBounds());
+}
+
+void ChanticleerEditor::patternEdited()
+{
+    updateSections();
+    updateUndoKeys();
+    updateBars();
+    repaint();
+}
+
+void ChanticleerEditor::renameSection()
+{
+    const int shown = processor.getShownPattern();
+    if (shown == PatternBank::fill)
+        return;
+    const int section = shown / PatternBank::numVariations;
+    nameDialog = std::make_unique<juce::AlertWindow> ("Rename section", "Leave it empty for the usual name.", juce::MessageBoxIconType::NoIcon);
+    nameDialog->setLookAndFeel (&lookAndFeel);
+    nameDialog->addTextEditor ("name", processor.getSectionName (section));
+    nameDialog->getTextEditor ("name")->setInputRestrictions (16);
+    nameDialog->addButton ("Rename", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    nameDialog->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    nameDialog->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<ChanticleerEditor> (this), section] (int result)
+    {
+        if (safe == nullptr || safe->nameDialog == nullptr)
+            return;
+        const auto name = safe->nameDialog->getTextEditorContents ("name");
+        juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->nameDialog = nullptr; });
+        if (result != 1)
+            return;
+        safe->processor.setSectionName (section, name);
+        safe->processor.commitEdit();
+        safe->patternEdited();
+    }), false);
 }
 
 // The keys are dimmed while there is nothing to undo or redo.
@@ -955,7 +1297,12 @@ void ChanticleerEditor::followRecording()
 juce::String ChanticleerEditor::shownPatternName() const
 {
     const int shown = processor.getShownPattern();
-    return shown == PatternBank::fill ? juce::String ("Fill") : juce::String (sectionNames[shown]);
+    return shown == PatternBank::fill ? juce::String ("Fill") : partName (shown);
+}
+
+juce::String ChanticleerEditor::partName (int part) const
+{
+    return processor.getSectionName (part / PatternBank::numVariations) + " " + variationNames[part % PatternBank::numVariations];
 }
 
 void ChanticleerEditor::timerCallback()
@@ -968,6 +1315,7 @@ void ChanticleerEditor::timerCallback()
     updateSections();
     followRecording();
     updateUndoKeys();
+    updateBars();
 
     // A DAW restored a saved state while the window was open: show it.
     if (const int restores = processor.getStateRestores(); restores != seenRestores)
@@ -995,7 +1343,7 @@ void ChanticleerEditor::timerCallback()
     }
 
     // The section name in the display follows what is playing.
-    const int section = processor.getCountInBeat() * 1000 + processor.getPlayingSection() * 10 + processor.getShownPattern();
+    const int section = processor.getCountInBeat() * 10000 + (processor.getPlayingPattern() + 1) * 100 + processor.getShownPattern();
     if (section != lastLcdState)
     {
         lastLcdState = section;
@@ -1102,10 +1450,10 @@ void ChanticleerEditor::paint (juce::Graphics& g)
         g.setColour (theme (C::lcd_ink));
         g.setFont (Theme::lcd (14.0f));
         juce::String info = "BPM";
-        const int playing = processor.getPlayingSection();
+        const int playing = processor.getPlayingPart();
         info += "  " + (processor.getCountInBeat() > 0 ? "COUNT " + juce::String (processor.getCountInBeat())
                          : processor.isFillPlaying() ? juce::String ("FILL")
-                                                   : juce::String (sectionNames[playing >= 0 ? playing : processor.getQueuedSection()]).toUpperCase());
+                                                   : partName (playing >= 0 ? playing : processor.getQueuedPart()).toUpperCase());
         g.drawFittedText (info, r, juce::Justification::centredLeft, 1, 0.9f);
     }
 
@@ -1115,7 +1463,9 @@ void ChanticleerEditor::paint (juce::Graphics& g)
     drawPanel (g, theme, sectionsPanel, juce::CharPointer_UTF8 ("Sections \xc2\xb7 switch on the next bar"));
     drawPanel (g, theme, effectsPanel, juce::CharPointer_UTF8 ("FX \xc2\xb7 X grit \xc2\xb7 Y space"));
     drawPanel (g, theme, mutesPanel, juce::CharPointer_UTF8 ("Mute \xc2\xb7 tempo"));
-    drawPanel (g, theme, stepsPanel, juce::String (juce::CharPointer_UTF8 ("Steps \xc2\xb7 ")) + shownPatternName());
+    // In a small window the bar keys take the place of the title.
+    const bool titleFits = ! barButtons[0].isVisible() || barButtons[0].getX() > stepsPanel.getX() + 150;
+    drawPanel (g, theme, stepsPanel, titleFits ? shownPatternName() : juce::String());
 
     // Swing: a small display between its - and + keys, with its name.
     g.setColour (theme (C::ink_muted));
@@ -1223,6 +1573,8 @@ void ChanticleerEditor::resized()
     }
     if (songPicker != nullptr)
         songPicker->setBounds (getLocalBounds());
+    if (patternEditor != nullptr)
+        patternEditor->setBounds (getLocalBounds());
 
     area = area.reduced (m);
 
@@ -1232,7 +1584,7 @@ void ChanticleerEditor::resized()
     area.removeFromTop (m);
     stepsPanel = area;
 
-    padsPanel = top.removeFromLeft (top.getWidth() * 42 / 100);
+    padsPanel = top.removeFromLeft (top.getWidth() * (getWidth() >= 1120 ? 38 : 33) / 100);
     top.removeFromLeft (m);
     {
         auto grid = padsPanel.reduced (m).withTrimmedTop (panelTitle - m);
@@ -1246,13 +1598,20 @@ void ChanticleerEditor::resized()
     top.removeFromTop (m);
     {
         auto row = sectionsPanel.reduced (m).withTrimmedTop (panelTitle - m);
-        const int gap = design::space_2;
-        const int fillW = 112;
-        const int w = (row.getWidth() - fillW - design::space_6 - 4 * gap) / 5;
-        fillButton->setBounds (row.removeFromRight (fillW));
-        for (size_t i = 0; i < sectionButtons.size(); ++i)
+        const int gap = getWidth() >= 1120 ? 6 : 4;
+        const int group = design::space_3;
+        fillButton->setBounds (row.removeFromRight (getWidth() >= 1120 ? 84 : 76));
+        row.removeFromRight (group);
+        for (size_t v = variationButtons.size(); v-- > 0;)
         {
-            sectionButtons[i].setBounds (row.removeFromLeft (w));
+            variationButtons[v].setBounds (row.removeFromRight (44));
+            row.removeFromRight (v > 0 ? gap : group);
+        }
+        const int n = static_cast<int> (sectionButtons.size());
+        const int w = (row.getWidth() - (n - 1) * gap) / n;
+        for (auto& b : sectionButtons)
+        {
+            b.setBounds (row.removeFromLeft (w));
             row.removeFromLeft (gap);
         }
     }
@@ -1282,7 +1641,7 @@ void ChanticleerEditor::resized()
         auto titleRow = stepsPanel.reduced (m, 0).withTop (stepsPanel.getY() + 6).withHeight (keyH - 4);
         const bool roomy = titleRow.getWidth() >= 1080;
         const int gap = roomy ? design::space_6 : design::space_3;
-        clearButton.setBounds (titleRow.removeFromRight (roomy ? 88 : 72));
+        editButton.setBounds (titleRow.removeFromRight (roomy ? 88 : 72));
         titleRow.removeFromRight (gap);
         auto number = [&titleRow] (juce::TextButton& down, juce::Rectangle<int>& lcd, juce::Label& value, juce::TextButton& up)
         {
@@ -1303,6 +1662,12 @@ void ChanticleerEditor::resized()
         redoButton.setBounds (titleRow.removeFromRight (roomy ? 76 : 60));
         titleRow.removeFromRight (design::space_2);
         undoButton.setBounds (titleRow.removeFromRight (roomy ? 76 : 60));
+        titleRow.removeFromRight (gap - 4);
+        for (size_t b = barButtons.size(); b-- > 0;)
+        {
+            barButtons[b].setBounds (titleRow.removeFromRight (40));
+            titleRow.removeFromRight (1);
+        }
         stepGrid->setBounds (stepsPanel.reduced (m, 0).withTrimmedTop (keyH + 8).withTrimmedBottom (m - 4));
     }
 }
@@ -1337,6 +1702,7 @@ void ChanticleerEditor::confirmDiscard (std::function<void()> then)
 
 void ChanticleerEditor::songChanged()
 {
+    patternEditor = nullptr;
     songLine.clear();
     blinkCount = 0;
     updateTransport();

@@ -185,9 +185,10 @@ void HardwareLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& b
         g.fillEllipse (dot);
         g.setColour (theme (Colour::ink).withMultipliedAlpha (b.isEnabled() ? 1.0f : 0.4f));
     }
-    g.drawFittedText (b.getButtonText().toUpperCase(), r, juce::Justification::centred, 1, 0.8f);
+    const bool small = b.getProperties().contains ("small");
+    g.drawFittedText (b.getButtonText().toUpperCase(), small ? r.expanded (4, 0) : r, juce::Justification::centred, small ? 2 : 1, small ? 0.7f : 0.8f);
 }
 
-juce::Font HardwareLookAndFeel::getTextButtonFont (juce::TextButton&, int) { return Theme::label (15.0f); }
+juce::Font HardwareLookAndFeel::getTextButtonFont (juce::TextButton& b, int) { return Theme::label (b.getProperties().contains ("small") ? (b.getWidth() < 50 ? 11.5f : 13.0f) : 15.0f); }
 
 juce::Font HardwareLookAndFeel::getLabelFont (juce::Label& l) { return l.getFont(); }

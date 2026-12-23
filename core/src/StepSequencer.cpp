@@ -72,6 +72,7 @@ void StepSequencer::prepare (double newSampleRate) noexcept
 
 void StepSequencer::setTempo (double bpm) noexcept { tempo = std::clamp (bpm, 40.0, 240.0); }
 void StepSequencer::setSwing (double amount) noexcept { swing = std::clamp (amount, 0.5, 0.75); }
+void StepSequencer::setMetre (int index) noexcept { metre = metres[static_cast<size_t> (std::clamp (index, 0, static_cast<int> (metres.size()) - 1))]; }
 
 void StepSequencer::reset (int countInSteps) noexcept
 {
@@ -100,8 +101,9 @@ void StepSequencer::setQuantize (double strength) noexcept { quantize = std::cla
 
 int StepSequencer::getCountInBeat() const noexcept
 {
-    // nextStep is the step after the one sounding: -15 to -12 is the first beat.
-    return nextStep > 0 ? 0 : static_cast<int> (std::min<std::int64_t> (4, (stepsPerBeat - nextStep) / stepsPerBeat));
+    // nextStep is the step after the one sounding: -15 to -12 is the first click in 4/4.
+    const int click = metre.stepsPerClick;
+    return nextStep > 0 ? 0 : static_cast<int> (std::min<std::int64_t> (metre.stepsPerBar / click, (click - nextStep) / click));
 }
 
 float StepSequencer::accentedVelocity (Step s) noexcept
@@ -139,16 +141,16 @@ std::int64_t StepSequencer::sampleAt (double time) const noexcept
 
 StepSequencer::Choice StepSequencer::choose (const StepPattern* single, const PatternBank* bank, bool fillTapped) const noexcept
 {
-    Choice c { single, 0, 0, playingSection, sectionStart, fillActive };
+    Choice c { single, 0, 0, playingPart, sectionStart, fillActive };
     if (bank != nullptr)
     {
         const bool fillHeld = bank->fillHeld.load (std::memory_order_relaxed);
-        if (nextStep % (stepsPerBeat * 4) == 0) // the bar line
+        if ((nextStep - sectionStart) % metre.stepsPerBar == 0) // the bar line
         {
-            const int queued = std::clamp (bank->queuedSection.load (std::memory_order_relaxed), 0, PatternBank::numSections - 1);
-            if (queued != c.section || nextStep == 0)
+            const int queued = std::clamp (bank->queuedPart.load (std::memory_order_relaxed), 0, PatternBank::numParts - 1);
+            if (queued != c.part || nextStep == 0)
             {
-                c.section = queued;
+                c.part = queued;
                 c.sectionStart = nextStep;
             }
             if (! fillHeld)
@@ -158,7 +160,7 @@ StepSequencer::Choice StepSequencer::choose (const StepPattern* single, const Pa
         if (fillHeld || fillTapped)
             c.fill = true;
 
-        c.index = c.fill ? PatternBank::fill : c.section;
+        c.index = c.fill ? PatternBank::fill : c.part;
         c.pattern = &bank->patterns[static_cast<size_t> (c.index)];
     }
     c.stepInPattern = static_cast<int> ((nextStep - c.sectionStart) % c.pattern->getLength());
@@ -261,15 +263,21 @@ int StepSequencer::run (const StepPattern* single, const PatternBank* bank, int 
             break;
 
         const int offset = offsetOf (tickSample);
-        if (nextStep % stepsPerBeat == 0 && numBeats < maxBeats)
-            beats[numBeats++] = { offset, nextStep % (stepsPerBeat * 4) == 0, nextStep < 0 };
+        auto click = [&] (std::int64_t stepInPart)
+        {
+            if (stepInPart % metre.stepsPerClick == 0 && numBeats < maxBeats)
+                beats[numBeats++] = { offset, stepInPart % metre.stepsPerBar == 0, nextStep < 0 };
+        };
 
-        if (nextStep >= 0) // before that: the count-in, beats only
+        if (nextStep < 0)
+            click (nextStep);
+        else
         {
             const auto c = choose (single, bank, bank != nullptr && bank->fillTapped.exchange (false, std::memory_order_relaxed));
-            playingSection = c.section;
+            playingPart = c.part;
             sectionStart = c.sectionStart;
             fillActive = c.fill;
+            click (nextStep - sectionStart);
             currentStep = c.stepInPattern;
             played[static_cast<size_t> (nextStep) % played.size()] = { nextStep, c.index, c.stepInPattern };
 

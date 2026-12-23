@@ -20,6 +20,19 @@ void check (bool condition, const char* what)
     }
 }
 
+// A key anywhere in the window, the panels over it included.
+juce::TextButton* findIn (juce::Component& parent, const juce::String& text)
+{
+    for (auto* child : parent.getChildren())
+    {
+        if (auto* button = dynamic_cast<juce::TextButton*> (child); button != nullptr && button->getButtonText() == text)
+            return button;
+        if (auto* found = findIn (*child, text))
+            return found;
+    }
+    return nullptr;
+}
+
 bool isSilent (const juce::AudioBuffer<float>& buffer)
 {
     for (int ch = 0; ch < buffer.getNumChannels(); ++ch)
@@ -32,11 +45,13 @@ bool isSilent (const juce::AudioBuffer<float>& buffer)
 
 int main()
 {
+    std::setvbuf (stdout, nullptr, _IONBF, 0); // so a crash still shows what came before
     juce::MidiBuffer midi;
 
     // Outside the standalone app (here, and in a music program) the click starts off.
     {
-        ChanticleerProcessor processor;
+        const auto processorOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
+        auto& processor = *processorOwner;
         check (! processor.isClickRunning(), "plugin starts with the click off");
 
         processor.prepareToPlay (48000.0, 512);
@@ -48,7 +63,8 @@ int main()
 
     // Stereo: both channels carry the same click, starting on the first block.
     {
-        ChanticleerProcessor processor;
+        const auto processorOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
+        auto& processor = *processorOwner;
         processor.prepareToPlay (48000.0, 512);
         processor.setClickRunning (true);
 
@@ -73,7 +89,8 @@ int main()
 
     // Mono output works too.
     {
-        ChanticleerProcessor processor;
+        const auto processorOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
+        auto& processor = *processorOwner;
         juce::AudioProcessor::BusesLayout mono;
         mono.outputBuses.add (juce::AudioChannelSet::mono());
         check (processor.setBusesLayout (mono), "mono output accepted");
@@ -87,7 +104,8 @@ int main()
 
     // The factory kit A3 is packed into the app and plays from pad taps and MIDI notes.
     {
-        ChanticleerProcessor processor;
+        const auto processorOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
+        auto& processor = *processorOwner;
         const auto* kit = processor.getKit();
         check (kit != nullptr && kit->pads.size() == 5, "kit A3 loads with five pads");
         if (kit != nullptr)
@@ -121,7 +139,8 @@ int main()
 
     // A step pattern plays its pads in time once Play is pressed.
     {
-        ChanticleerProcessor processor;
+        const auto processorOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
+        auto& processor = *processorOwner;
         processor.prepareToPlay (48000.0, 480);
         juce::AudioBuffer<float> buffer (2, 480);
 
@@ -145,7 +164,8 @@ int main()
     // Taps made while the audio is off are dropped, not all played at once later;
     // and a long MIDI message (SysEx) next to a note is skipped safely.
     {
-        ChanticleerProcessor processor;
+        const auto processorOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
+        auto& processor = *processorOwner;
         processor.prepareToPlay (48000.0, 512);
         for (int i = 0; i < 200; ++i)
             processor.playPad (0, 1.0f);
@@ -166,7 +186,8 @@ int main()
 
     // Mutes (L5): a muted group's steps stay silent; the others still play.
     {
-        ChanticleerProcessor processor;
+        const auto processorOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
+        auto& processor = *processorOwner;
         processor.prepareToPlay (48000.0, 480);
         juce::AudioBuffer<float> buffer (2, 480);
         processor.getPattern().set (12, 0, { 1.0f, false }); // kick on step 1
@@ -187,7 +208,8 @@ int main()
 
     // Saving (S9): a saved beat comes back exactly, in the DAW's project and as a song file.
     {
-        ChanticleerProcessor original;
+        const auto originalOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
+        auto& original = *originalOwner;
         check (! original.hasUnsavedChanges(), "a fresh start has nothing to save");
         original.getPattern (0).set (12, 0, { 1.0f, false });                 // intro: kick
         original.getPattern (2).set (13, 4, { 0.5f, true });                  // chorus: soft accented snare
@@ -216,7 +238,8 @@ int main()
 
         juce::MemoryBlock state;
         original.getStateInformation (state);
-        ChanticleerProcessor restored;
+        const auto restoredOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
+        auto& restored = *restoredOwner;
         restored.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
         check (sameAs (original, restored), "the saved state brings back every step, tempo and swing");
         check (restored.hasUnsavedChanges(), "it still knows the beat was never saved as a song");
@@ -227,7 +250,8 @@ int main()
         check (original.saveSong (file).wasOk() && ! original.hasUnsavedChanges(), "a song saves");
         check (original.getSongName() == "My beat", "the song takes the file's name");
 
-        ChanticleerProcessor reopened;
+        const auto reopenedOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
+        auto& reopened = *reopenedOwner;
         check (reopened.loadSong (file).wasOk() && sameAs (original, reopened), "a saved song reopens the same");
         check (! reopened.hasUnsavedChanges(), "a song just opened has nothing to save");
 
@@ -258,7 +282,8 @@ int main()
     // Typing a tempo or swing and pressing Enter keeps the typed value.
     {
         juce::ScopedJuceInitialiser_GUI gui;
-        ChanticleerProcessor processor;
+        const auto processorOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
+        auto& processor = *processorOwner;
         std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
 
         auto findLabel = [&editor] (const juce::String& shown) -> juce::Label*
@@ -295,7 +320,8 @@ int main()
     // Undo and redo (S8): the window's keys bring back a cleared beat, and a new song starts over.
     {
         juce::ScopedJuceInitialiser_GUI gui;
-        ChanticleerProcessor processor;
+        const auto processorOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
+        auto& processor = *processorOwner;
         std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
 
         auto findButton = [&editor] (const juce::String& text) -> juce::TextButton*
@@ -307,12 +333,19 @@ int main()
         };
         auto* undo = findButton ("Undo");
         auto* redo = findButton ("Redo");
-        auto* clear = findButton ("Clear");
-        check (undo != nullptr && redo != nullptr && clear != nullptr, "the window has Undo, Redo and Clear");
+        auto* edit = findButton ("Edit");
+        check (undo != nullptr && redo != nullptr && edit != nullptr, "the window has Undo, Redo and Edit");
+        juce::TextButton* clear = nullptr;
+        if (edit != nullptr)
+        {
+            edit->onClick();
+            clear = findIn (*editor, "Clear");
+            check (clear != nullptr, "Clear is in the pattern editor");
+        }
         if (undo != nullptr && redo != nullptr && clear != nullptr)
         {
             check (! undo->isEnabled() && ! redo->isEnabled(), "a fresh song has nothing to undo");
-            check (undo->getWidth() >= 60 && ! undo->getBounds().intersects (clear->getBounds()), "Undo has its own place");
+            check (undo->getWidth() >= 60 && ! undo->getBounds().intersects (edit->getBounds()), "Undo has its own place");
 
             auto kickOn = [&processor] (int pattern) { return processor.getPattern (pattern).get (12, 0).isOn(); };
             processor.getPattern (0).set (12, 0, { 1.0f, true });
@@ -342,18 +375,18 @@ int main()
             check (kickOn (0), "Ctrl+Shift+Z redoes too");
 
             // An undo in another section shows that section; while playing, the music does not switch.
-            processor.queueSection (2);
+            processor.queuePart (2);
             processor.getPattern (2).set (12, 0, { 1.0f, false });
             processor.commitEdit();
-            processor.queueSection (1);
+            processor.queuePart (1);
             processor.setPlaying (true);
             undo->onClick();
-            check (! kickOn (2) && processor.getShownPattern() == 2 && processor.getQueuedSection() == 1,
+            check (! kickOn (2) && processor.getShownPattern() == 2 && processor.getQueuedPart() == 1,
                    "undo while playing shows the section, without switching the music");
-            processor.queueSection (1);
+            processor.queuePart (1);
             processor.setPlaying (false);
             redo->onClick();
-            check (kickOn (2) && processor.getShownPattern() == 2 && processor.getQueuedSection() == 2, "undo while stopped goes to the section");
+            check (kickOn (2) && processor.getShownPattern() == 2 && processor.getQueuedPart() == 2, "undo while stopped goes to the section");
 
             processor.setTempo (150.0);
             processor.commitEdit (ChanticleerProcessor::EditKind::tempo);
@@ -371,7 +404,8 @@ int main()
     // Live recording (S7): REC counts in, pads and MIDI notes land in the pattern, and
     // stopping ends it. The nudge survives saving.
     {
-        ChanticleerProcessor processor;
+        const auto processorOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
+        auto& processor = *processorOwner;
         processor.prepareToPlay (48000.0, 480);
         juce::AudioBuffer<float> buffer (2, 480);
         auto runBlocks = [&] (int n) { for (int i = 0; i < n; ++i) processor.processBlock (buffer, midi); };
@@ -396,7 +430,8 @@ int main()
         const auto snare = processor.getPattern (0).get (13, 8);
         check (snare.isOn() && std::abs (snare.nudge + 0.16f) < 0.002f, "a MIDI note is recorded where it was heard");
 
-        ChanticleerProcessor reopened;
+        const auto reopenedOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
+        auto& reopened = *reopenedOwner;
         check (reopened.setSong (processor.getSong()).wasOk()
                && std::abs (reopened.getPattern (0).get (13, 8).nudge - snare.nudge) < 1e-6f, "a song keeps the played timing");
 
@@ -420,11 +455,16 @@ int main()
     // Every key fits in the window at its smallest and at a laptop's size.
     {
         juce::ScopedJuceInitialiser_GUI gui;
-        ChanticleerProcessor processor;
+        const auto processorOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
+        auto& processor = *processorOwner;
         std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
         for (const auto size : { juce::Point<int> (960, 600), juce::Point<int> (1240, 660), juce::Point<int> (1366, 768) })
         {
+            processor.getPattern().setLength (64);
             editor->setSize (size.x, size.y);
+            for (auto* child : editor->getChildren()) // the bar keys, as they show for four bars
+                if (child->getTitle().startsWith ("Bar "))
+                    child->setVisible (true);
             bool fits = true;
             for (auto* a : editor->getChildren())
             {
@@ -441,6 +481,84 @@ int main()
             }
             check (fits, "every key has its own place in the window");
         }
+    }
+
+    // Bigger sections (S1, S4, S5, S8): the pattern editor, metres, variations and names.
+    {
+        juce::ScopedJuceInitialiser_GUI gui;
+        const auto processorOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
+        auto& processor = *processorOwner;
+        std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
+        auto press = [&editor] (const char* text)
+        {
+            auto* b = findIn (*editor, text);
+            check (b != nullptr && b->isEnabled(), text);
+            if (b != nullptr && b->isEnabled())
+                b->onClick();
+        };
+        auto lit = [&processor] (int pattern, int step) { return processor.getPattern (pattern).get (12, step).isOn(); };
+
+        processor.queueSection (1);
+        check (processor.getShownPattern() == 2, "Verse A is the third pattern");
+        processor.getPattern().set (12, 3, { 1.0f, false });
+        processor.commitEdit();
+        press ("Edit");
+        press ("Double");
+        check (processor.getPattern().getLength() == 32 && lit (2, 3) && lit (2, 19), "Double repeats the pattern");
+        press ("+ Bar");
+        press ("- 1");
+        check (processor.getPattern().getLength() == 47, "a length can be any number of steps");
+        press ("- Bar");
+        check (processor.getPattern().getLength() == 32, "- Bar goes to a whole bar");
+        press ("Copy");
+        press ("Copy to B");
+        check (processor.getShownPattern() == 3 && lit (3, 19) && processor.getPattern (3).getLength() == 32, "Copy to B shows the copy, to vary it");
+        processor.queueSection (4);
+        press ("Paste");
+        check (lit (8, 3) && processor.getPattern (8).getLength() == 32, "Paste puts it in another section");
+        processor.queueSection (1);
+        check (processor.getShownPattern() == 3, "a section comes back on the variation used last");
+
+        press ("6/8");
+        check (processor.getStepsPerBar() == 12 && processor.getPattern (3).getLength() == 24 && processor.getPattern (0).getLength() == 12, "a new metre keeps the number of bars");
+        processor.undo();
+        check (processor.getMetre() == 0 && processor.getPattern (3).getLength() == 32, "and can be undone");
+        press ("3/4");
+
+        processor.setSectionName (7, "Drop");
+        processor.commitEdit();
+        const auto reopenedOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
+        auto& reopened = *reopenedOwner;
+        check (reopened.setSong (processor.getSong()).wasOk() && reopened.getSectionName (7) == "Drop" && reopened.getMetre() == 1
+               && reopened.getPattern (3).get (12, 3).isOn() && reopened.getPattern (8).getLength() == 24, "a song keeps names, metre, lengths and variations");
+        check (juce::JSON::toString (reopened.getSong()) == juce::JSON::toString (processor.getSong()), "and is the same when saved again");
+        processor.undo();
+        check (processor.getSectionName (7) == "Extra", "a new name can be undone");
+        editor.reset();
+    }
+
+    // A song saved by v0.1 opens, each section in its place, and does not count as changed.
+    {
+        const char* v1 = R"({"format":"Chanticleer song","formatVersion":1,"kit":"a3-analog-box","tempo":90.0,"swing":0.5,"sections":{)"
+                         R"("intro":{"length":16,"steps":{"kick":[[0,100,0],[4,100,1]]}},"verse":{"length":16,"steps":{}},)"
+                         R"("chorus":{"length":12,"steps":{"snare":[[4,90,0]]}},"bridge":{"length":16,"steps":{}},"outro":{"length":16,"steps":{"rim":[[1,100,0]]}}},)"
+                         R"("fill":{"length":16,"steps":{"snare":[[12,90,0]]}}})";
+        const auto processorOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
+        auto& processor = *processorOwner;
+        check (processor.setSong (juce::JSON::parse (v1)).wasOk(), "a v0.1 song opens");
+        check (processor.getTempo() == 90.0 && processor.getPattern (0).get (12, 4).accent && processor.getPattern (6).get (13, 4).isOn()
+               && processor.getPattern (6).getLength() == 12 && processor.getPattern (12).get (14, 1).isOn()
+               && processor.getPattern (chanticleer::PatternBank::fill).get (13, 12).isOn(), "with every section in its place");
+
+        auto state = juce::JSON::parse (v1);
+        state.getDynamicObject()->setProperty ("savedSong", juce::JSON::toString (juce::JSON::parse (v1)));
+        const auto text = juce::JSON::toString (state);
+        processor.setStateInformation (text.toRawUTF8(), static_cast<int> (text.getNumBytesAsUTF8()));
+        check (! processor.hasUnsavedChanges(), "an update of the app does not make a saved song look changed");
+        state.getDynamicObject()->setProperty ("tempo", 91.0);
+        const auto edited = juce::JSON::toString (state);
+        processor.setStateInformation (edited.toRawUTF8(), static_cast<int> (edited.getNumBytesAsUTF8()));
+        check (processor.hasUnsavedChanges(), "but a real change still does");
     }
 
     if (failures == 0)

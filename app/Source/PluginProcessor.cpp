@@ -22,6 +22,7 @@ ChanticleerProcessor::ChanticleerProcessor()
             kitPadForSlot[s] = kit->findPad (std::string (chanticleer::padSlots[s].id));
     }
 
+    resetNames();
     // A fresh start is a new song with nothing to save yet.
     savedSongText = songText();
     resetHistory();
@@ -49,6 +50,49 @@ int ChanticleerProcessor::slotForKitPad (int kitPad) const noexcept
             if (kitPadForSlot[slot] == kitPad)
                 return slot;
     return -1;
+}
+
+juce::String ChanticleerProcessor::getSectionName (int section) const
+{
+    const juce::ScopedLock sl (namesLock);
+    return sectionNames[static_cast<size_t> (juce::jlimit (0, chanticleer::PatternBank::numSections - 1, section))];
+}
+
+void ChanticleerProcessor::setSectionName (int section, const juce::String& name)
+{
+    const auto s = static_cast<size_t> (juce::jlimit (0, chanticleer::PatternBank::numSections - 1, section));
+    const auto shortName = name.trim().substring (0, 16);
+    const juce::ScopedLock sl (namesLock);
+    sectionNames[s] = shortName.isEmpty() ? juce::String (chanticleer::PatternBank::defaultNames[s]) : shortName;
+}
+
+void ChanticleerProcessor::resetNames()
+{
+    for (int s = 0; s < chanticleer::PatternBank::numSections; ++s)
+        setSectionName (s, {});
+}
+
+// A new or opened song starts at the first section, on its A variation.
+void ChanticleerProcessor::showFirstPart()
+{
+    for (auto& v : variations)
+        v.store (0);
+    queuePart (0);
+}
+
+void ChanticleerProcessor::setMetre (int metre) noexcept
+{
+    metre = juce::jlimit (0, static_cast<int> (chanticleer::metres.size()) - 1, metre);
+    const int oldBar = getStepsPerBar();
+    bank.metre.store (metre);
+    const int newBar = getStepsPerBar();
+    for (auto& pattern : bank.patterns)
+    {
+        // Steps past the new end are kept, and come back with a longer metre.
+        const int length = pattern.getLength();
+        const int bars = juce::jmax (1, (length + oldBar - 1) / oldBar);
+        pattern.setLength (juce::jmin (bars, getMaxSteps() / newBar) * newBar);
+    }
 }
 
 void ChanticleerProcessor::setRecording (bool shouldRecord) noexcept
@@ -112,10 +156,12 @@ void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
     float* out = buffer.getWritePointer (0);
 
+    sequencer.setMetre (bank.metre.load());
+
     // Transport: Play starts the pattern from step 1, with the click on its beats.
     const bool isPlayingNow = playing.load();
     if (isPlayingNow && ! wasPlaying)
-        sequencer.reset (countInWanted.exchange (false) ? 4 * chanticleer::StepSequencer::stepsPerBeat : 0);
+        sequencer.reset (countInWanted.exchange (false) ? getStepsPerBar() : 0);
     wasPlaying = isPlayingNow;
 
     sequencer.setTempo (tempo.load());
@@ -132,7 +178,7 @@ void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     countInBeat.store (counting);
     recordingActive.store (isRecordingNow);
     playingStep.store (isPlayingNow && counting == 0 ? sequencer.getCurrentStep() : -1);
-    playingSection.store (! isPlayingNow ? -1 : counting > 0 ? bank.queuedSection.load() : sequencer.getPlayingSection());
+    playingPart.store (! isPlayingNow ? -1 : counting > 0 ? bank.queuedPart.load() : sequencer.getPlayingPart());
     fillPlaying.store (isPlayingNow && sequencer.isFillPlaying());
     const auto muted = mutedGroups.load();
 
@@ -287,7 +333,9 @@ void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 namespace
 {
 constexpr const char* formatName = "Chanticleer song";
-constexpr const char* patternKeys[chanticleer::PatternBank::numSections] = { "intro", "verse", "chorus", "bridge", "outro" };
+// The sections of a version 1 song, and where they go now.
+constexpr std::array<std::pair<const char*, int>, 5> version1Sections { { { "intro", 0 }, { "verse", 1 }, { "chorus", 3 }, { "bridge", 4 }, { "outro", 6 } } };
+constexpr const char* variationKeys[chanticleer::PatternBank::numVariations] = { "a", "b" };
 
 juce::var patternToVar (const chanticleer::StepPattern& pattern)
 {
@@ -351,10 +399,17 @@ juce::var ChanticleerProcessor::getSong() const
     song->setProperty ("tempo", tempo.load());
     song->setProperty ("swing", swing.load());
 
-    auto* sections = new juce::DynamicObject();
-    for (int i = 0; i < chanticleer::PatternBank::numSections; ++i)
-        sections->setProperty (patternKeys[i], patternToVar (bank.patterns[static_cast<size_t> (i)]));
-    song->setProperty ("sections", juce::var (sections));
+    song->setProperty ("metre", chanticleer::metres[static_cast<size_t> (getMetre())].name);
+    juce::Array<juce::var> sections;
+    for (int s = 0; s < chanticleer::PatternBank::numSections; ++s)
+    {
+        auto* section = new juce::DynamicObject();
+        section->setProperty ("name", getSectionName (s));
+        for (int v = 0; v < chanticleer::PatternBank::numVariations; ++v)
+            section->setProperty (variationKeys[v], patternToVar (bank.patterns[static_cast<size_t> (s * chanticleer::PatternBank::numVariations + v)]));
+        sections.add (juce::var (section));
+    }
+    song->setProperty ("sections", sections);
     song->setProperty ("fill", patternToVar (bank.patterns[chanticleer::PatternBank::fill]));
     return juce::var (song);
 }
@@ -372,19 +427,32 @@ juce::Result ChanticleerProcessor::setSong (const juce::var& song)
     setRecording (false);
 
     // Read everything first, so a damaged file changes nothing.
-    std::array<chanticleer::StepPattern, chanticleer::PatternBank::fill + 1> read;
-    for (int i = 0; i < chanticleer::PatternBank::numSections; ++i)
-        varToPattern (song["sections"][patternKeys[i]], read[static_cast<size_t> (i)]);
+    std::vector<chanticleer::StepPattern> read (chanticleer::PatternBank::numPatterns);
+    resetNames();
+    if (const auto* sections = song["sections"].getArray())
+    {
+        for (int s = 0; s < juce::jmin (chanticleer::PatternBank::numSections, sections->size()); ++s)
+        {
+            const auto& section = sections->getReference (s);
+            setSectionName (s, section["name"].toString());
+            for (int v = 0; v < chanticleer::PatternBank::numVariations; ++v)
+                varToPattern (section[variationKeys[v]], read[static_cast<size_t> (s * chanticleer::PatternBank::numVariations + v)]);
+        }
+    }
+    else
+    {
+        for (const auto& [key, section] : version1Sections)
+            varToPattern (song["sections"][key], read[static_cast<size_t> (section * chanticleer::PatternBank::numVariations)]);
+    }
     varToPattern (song["fill"], read[chanticleer::PatternBank::fill]);
+    int metre = 0;
+    for (size_t m = 0; m < chanticleer::metres.size(); ++m)
+        if (song["metre"].toString() == chanticleer::metres[m].name)
+            metre = static_cast<int> (m);
+    bank.metre.store (metre);
 
     for (size_t p = 0; p < read.size(); ++p)
-    {
-        auto& target = bank.patterns[p];
-        target.setLength (read[p].getLength());
-        for (int pad = 0; pad < chanticleer::StepPattern::numPads; ++pad)
-            for (int s = 0; s < chanticleer::StepPattern::maxSteps; ++s)
-                target.set (pad, s, read[p].get (pad, s));
-    }
+        bank.patterns[p].setData (read[p].getData());
     setTempo (song.hasProperty ("tempo") ? static_cast<double> (song["tempo"]) : 120.0);
     setSwing (song.hasProperty ("swing") ? static_cast<double> (song["swing"]) : 0.5);
     resetHistory();
@@ -418,6 +486,7 @@ juce::Result ChanticleerProcessor::loadSong (const juce::File& file)
     const auto result = setSong (song);
     if (result.failed())
         return result;
+    showFirstPart();
 
     const juce::ScopedLock sl (songLock);
     songFile = file;
@@ -435,8 +504,10 @@ void ChanticleerProcessor::newSong()
         p.setLength (16);
     }
     setTempo (120.0);
+    bank.metre.store (0);
+    resetNames();
     setSwing (0.5);
-    queueSection (0);
+    showFirstPart();
     resetHistory();
 
     const juce::ScopedLock sl (songLock);
@@ -472,6 +543,9 @@ chanticleer::SongState ChanticleerProcessor::getEditState() const
     for (size_t p = 0; p < bank.patterns.size(); ++p)
         state.patterns[p] = bank.patterns[p].getData();
     state.tempo = tempo.load();
+    state.metre = getMetre();
+    for (int s = 0; s < chanticleer::PatternBank::numSections; ++s)
+        state.names[static_cast<size_t> (s)] = getSectionName (s).toStdString();
     state.swing = swing.load();
     return state;
 }
@@ -489,6 +563,9 @@ void ChanticleerProcessor::applyEditState (const chanticleer::SongState& state)
     for (size_t p = 0; p < bank.patterns.size(); ++p)
         bank.patterns[p].setData (state.patterns[p]);
     setTempo (state.tempo);
+    bank.metre.store (state.metre);
+    for (int s = 0; s < chanticleer::PatternBank::numSections; ++s)
+        setSectionName (s, juce::String::fromUTF8 (state.names[static_cast<size_t> (s)].c_str()));
     setSwing (state.swing);
 
     if (changed >= 0 && changed != getShownPattern())
@@ -496,7 +573,7 @@ void ChanticleerProcessor::applyEditState (const chanticleer::SongState& state)
         if (isPlaying() || changed == chanticleer::PatternBank::fill)
             showPattern (changed);
         else
-            queueSection (changed);
+            queuePart (changed);
     }
 }
 
@@ -581,6 +658,20 @@ void ChanticleerProcessor::setStateInformation (const void* data, int size)
         songFile = songsFolder.getChildFile (songInSongsFolder);
     ++stateRestores;
     savedSongText = state.hasProperty ("savedSong") ? state["savedSong"].toString() : juce::JSON::toString (getSong());
+
+    // Kept by an older Chanticleer: its text reads differently now, even if nothing changed.
+    if (static_cast<int> (state["formatVersion"]) < projectFormatVersion && savedSongText.isNotEmpty())
+    {
+        const auto saved = juce::JSON::parse (savedSongText);
+        if (const auto* fields = saved.getDynamicObject())
+        {
+            bool same = true;
+            for (const auto& field : fields->getProperties())
+                same = same && juce::JSON::toString (field.value) == juce::JSON::toString (state[field.name]);
+            if (same)
+                savedSongText = songText();
+        }
+    }
 }
 
 void ChanticleerProcessor::setSongsFolder (const juce::File& folder)

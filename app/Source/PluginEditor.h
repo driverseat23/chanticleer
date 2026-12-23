@@ -9,6 +9,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 
 class ChanticleerProcessor;
 
@@ -34,6 +35,7 @@ private:
     class EffectsPad;
     class HoldKey;
     class SongPicker;
+    class PatternEditor;
 
     void timerCallback() override;
     void themeChanged();
@@ -44,6 +46,11 @@ private:
     void tapTempo();
     void undoOrRedo (bool redo);
     void updateUndoKeys();
+    void updateBars();
+    void openPatternEditor();
+    void patternEdited();          // after a change made in the pattern editor
+    void renameSection();
+    juce::String partName (int part) const; // "Verse A"
     void followRecording();
     juce::String shownPatternName() const;
 
@@ -76,6 +83,7 @@ private:
     int lastRecordedStep = -1;
     int seenRestores = 0;
     std::array<juce::TextButton, chanticleer::PatternBank::numSections> sectionButtons;
+    std::array<juce::TextButton, chanticleer::PatternBank::numVariations> variationButtons;
     std::unique_ptr<HoldKey> fillButton;
     std::unique_ptr<EffectsPad> effectsPad;
     juce::TextButton latchButton;
@@ -84,10 +92,14 @@ private:
     chanticleer::TapTempo tapTempoCounter;
 
     // Steps
-    juce::TextButton swingDown, swingUp, clearButton, undoButton, redoButton;
+    juce::TextButton swingDown, swingUp, editButton, undoButton, redoButton;
     juce::TextButton quantizeDown, quantizeUp, replaceButton;
     juce::Label swingValue, quantizeValue;
     std::unique_ptr<StepGrid> stepGrid;
+    std::array<juce::TextButton, 4> barButtons; // the bars of a longer pattern
+    std::unique_ptr<PatternEditor> patternEditor;
+    std::unique_ptr<juce::AlertWindow> nameDialog;
+    std::optional<chanticleer::PatternData> clipboard;
 
     // Footer
     std::array<juce::TextButton, 3> appearanceButtons;

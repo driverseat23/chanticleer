@@ -14,22 +14,23 @@ can't read. The rules:
 - An older app refuses a newer song with a clear message, and changes nothing.
 - A damaged file is refused and changes nothing.
 
-## Version 1
+## Version 2
+
+Since v0.2. Eight sections in a fixed order, each with an A and a B variation.
 
 ```json
 {
   "format": "Chanticleer song",
-  "formatVersion": 1,
+  "formatVersion": 2,
   "kit": "a3-analog-box",
   "tempo": 120.0,
   "swing": 0.5,
-  "sections": {
-    "intro":  { "length": 16, "steps": { "kick": [[0, 100, 0], [8, 100, 1]] } },
-    "verse":  { "length": 16, "steps": {} },
-    "chorus": { "length": 16, "steps": {} },
-    "bridge": { "length": 16, "steps": {} },
-    "outro":  { "length": 16, "steps": {} }
-  },
+  "metre": "4/4",
+  "sections": [
+    { "name": "Intro",
+      "a": { "length": 32, "steps": { "kick": [[0, 100, 0], [8, 100, 1]] } },
+      "b": { "length": 16, "steps": {} } }
+  ],
   "fill": { "length": 16, "steps": { "snare": [[12, 90, 0]] } }
 }
 ```
@@ -39,13 +40,19 @@ can't read. The rules:
 | `kit` | The kit's id, for later when there is more than one kit | none |
 | `tempo` | Beats per minute, 40 to 240 | 120 |
 | `swing` | 0.5 (straight) to 0.75 | 0.5 |
-| `sections` | The five section patterns (L2) | empty |
+| `metre` | `4/4`, `3/4`, `6/8`, `5/4` or `7/8`, for the whole song (S4) | `4/4` |
+| `sections` | The section patterns (L2, S5): Intro, Verse, Pre-chorus, Chorus, Bridge, Break, Outro and Extra, unless renamed | empty |
 | `fill` | The pattern HOLD FILL plays | empty |
 | `length` | Steps in the pattern, 1 to 64 | 16 |
 | `steps` | For each pad id (see `core/include/chanticleer/PadLayout.h`), its lit steps as `[step, velocity, accent]` or `[step, velocity, accent, nudge]`: step from 0, velocity 1 to 127, accent 0 or 1, nudge early (-) or late (+) in thousandths of a step, -500 to 500 (left out when 0; v0.1 ignores it) | none |
 
 Pad ids the app doesn't know are skipped, so a song made with a bigger kit
 still opens.
+
+## Version 1
+
+From v0.1. The same, with no `metre`, and `sections` an object with one pattern for
+each of `intro`, `verse`, `chorus`, `bridge` and `outro`. They open as the A variation.
 
 ## Saved with the app or the DAW
 

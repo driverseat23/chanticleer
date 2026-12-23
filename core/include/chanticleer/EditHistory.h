@@ -1,7 +1,7 @@
 #pragma once
 
 // Undo and redo (S8). Each edit keeps a copy of the whole song as it was before
-// (about 25 KB), so undo always brings back exactly what was there, whatever kind
+// (about 70 KB), so undo always brings back exactly what was there, whatever kind
 // of edit it was. Used off the audio thread only: it allocates memory.
 
 #include "chanticleer/StepSequencer.h"
@@ -9,6 +9,7 @@
 #include <array>
 #include <cstddef>
 #include <deque>
+#include <string>
 #include <vector>
 
 namespace chanticleer
@@ -17,7 +18,9 @@ namespace chanticleer
 // Everything an edit can change. New kinds of song data are added here.
 struct SongState
 {
-    std::array<PatternData, PatternBank::numSections + 1> patterns {};
+    std::vector<PatternData> patterns = std::vector<PatternData> (PatternBank::numPatterns);
+    std::array<std::string, PatternBank::numSections> names;
+    int metre = 0;
     double tempo = 120.0;
     double swing = 0.5;
 
