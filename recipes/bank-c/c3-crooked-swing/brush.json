@@ -1,0 +1,35 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c3-crooked-swing/shaker",
+  "name": "Brush",
+  "pad": "shaker",
+  "model": "brush_sweep",
+  "seed": 3304,
+  "params": {
+    "band_hz": [
+      1300.0,
+      7500.0
+    ],
+    "swell_ms": 75.0,
+    "decay_ms": 45.0,
+    "length_ms": 380
+  },
+  "chain": [
+    {
+      "stage": "chop",
+      "drive": 1.6,
+      "rate_hz": 26000,
+      "bits": 12,
+      "gate_ms": 260.0,
+      "lp_hz": 9000.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.4,
+      "decay_pct": 6.0
+    }
+  }
+}

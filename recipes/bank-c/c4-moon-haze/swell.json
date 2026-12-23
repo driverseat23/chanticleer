@@ -1,0 +1,36 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c4-moon-haze/crash",
+  "name": "Reversed swell",
+  "pad": "crash",
+  "model": "reverse_swell",
+  "seed": 3409,
+  "params": {
+    "band_hz": [
+      900.0,
+      8000.0
+    ],
+    "rise_ms": 720.0,
+    "tone_hz": 370.0,
+    "tone_level": 0.16,
+    "length_ms": 800
+  },
+  "chain": [
+    {
+      "stage": "haze",
+      "chorus_mix": 0.6,
+      "chorus_hz": 1.1,
+      "verb_mix": 0.2,
+      "verb_ms": 60.0,
+      "lp_hz": 8000.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}

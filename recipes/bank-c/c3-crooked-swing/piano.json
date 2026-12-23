@@ -1,0 +1,45 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c3-crooked-swing/tom-1",
+  "name": "Saloon piano",
+  "pad": "tom-1",
+  "model": "upright_piano",
+  "seed": 3308,
+  "params": {
+    "f0_hz": 220.0,
+    "partials": 26,
+    "stiffness": 0.00042,
+    "string_cents": [
+      -4.5,
+      0.6,
+      5.0
+    ],
+    "strike_point": 0.118,
+    "hammer_hz": 1900.0,
+    "fade_db_s": 7.5,
+    "treble_fade": 0.13,
+    "after_db": -11.0,
+    "board_level": 0.3,
+    "board_ms": 48.0,
+    "key_ms": 330.0,
+    "damper_ms": 45.0,
+    "length_ms": 800
+  },
+  "chain": [
+    {
+      "stage": "old_record",
+      "room_mix": 0.22,
+      "room_ms": 90.0,
+      "drive": 1.5,
+      "lp_hz": 7500.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.4,
+      "decay_pct": 6.0
+    }
+  }
+}

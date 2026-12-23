@@ -1,0 +1,65 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c4-moon-haze/hat-open",
+  "name": "Open hat",
+  "pad": "hat-open",
+  "model": "bronze_hat",
+  "seed": 3406,
+  "params": {
+    "metal_seed": 71,
+    "modes": 480,
+    "lo_hz": 700.0,
+    "hi_hz": 15500.0,
+    "tilt_hz": [
+      700,
+      1800,
+      3500,
+      6000,
+      9500,
+      15500
+    ],
+    "tilt_db": [
+      -12,
+      -6,
+      -2,
+      0,
+      0,
+      -4
+    ],
+    "fade_db_s": [
+      32,
+      33,
+      36,
+      42,
+      55,
+      85
+    ],
+    "spread_db": 4.5,
+    "tick_level": 1.5,
+    "splash_level": 0.6,
+    "splash_ms": 22.0,
+    "wash_level": 0.55,
+    "wash_ms": 210.0,
+    "sizzle": 0.45,
+    "sizzle_hz": 170.0,
+    "length_ms": 1700
+  },
+  "chain": [
+    {
+      "stage": "haze",
+      "chorus_mix": 0.15,
+      "chorus_hz": 0.6,
+      "verb_mix": 0.3,
+      "verb_ms": 260.0,
+      "lp_hz": 11500.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}

@@ -22,6 +22,8 @@ import kit_a3_v2 as a3v2  # noqa: E402
 import kit_b1_dusty_break as b1  # noqa: E402
 import kit_c1_broken_toy as c1  # noqa: E402
 import kit_c2_soft_bounce as c2  # noqa: E402
+import kit_c3_crooked_swing as c3  # noqa: E402
+import kit_c4_moon_haze as c4  # noqa: E402
 
 SR = a3v1.SR
 
@@ -81,8 +83,16 @@ BANK_C_MODELS = {
     "mouth_pop": c1.pop, "rubber_squeak": c1.squeak,
     "body_clap": c2.clap, "bead_shaker": c2.shaker, "nylon_string": c2.nylon,
     "wood_knock": c2.knock,
+    "jazz_kick": c3.jazz_kick, "jazz_snare": c3.jazz_snare, "brush_sweep": c3.brush,
+    "stick_click": c3.stick, "bronze_cymbal": c3.cymbal, "upright_piano": c3.piano,
+    "muted_trumpet": c3.wah,
+    "bronze_hat": c4.open_hat, "glass_bell": c4.glass, "water_drop": c4.drop,
+    "reverse_swell": c4.swell,
 }
-BANK_C_STAGES = {"toy": c1.toy_stage, "warm_tape": c2.tape_stage}
+BANK_C_STAGES = {
+    "toy": c1.toy_stage, "warm_tape": c2.tape_stage, "chop": c3.chop_stage,
+    "old_record": c3.record_stage, "haze": c4.haze_stage,
+}
 
 
 def render_bank_c(r, k):
