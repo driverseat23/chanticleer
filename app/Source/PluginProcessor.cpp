@@ -47,6 +47,7 @@ void ChanticleerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
     clickScratch.assign (scratchSize, 0.0f);
     rightScratch.assign (scratchSize, 0.0f);
     effects.prepare (sampleRate, samplesPerBlock);
+    limiter.prepare (sampleRate);
     // Audio is stopped while this runs, so everything can be reset safely.
     voices.setKit (kit.get(), sampleRate);
     sequencer.prepare (sampleRate);
@@ -54,6 +55,10 @@ void ChanticleerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
     click.setTempo (tempo.load());
     wasRunning = false;
     wasPlaying = false;
+
+    // Taps made while the audio was off are dropped, not all played at once later.
+    chanticleer::PadHit stale;
+    while (padHits.pop (stale)) {}
 }
 
 void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -88,10 +93,18 @@ void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     fillPlaying.store (isPlayingNow && sequencer.isFillPlaying());
     const auto muted = mutedGroups.load();
 
-    // Taps from the window play at the start of this block.
+    // Taps from the window play at the start of this block (at most 32 a block;
+    // any more wait for the next one, a few milliseconds later).
     chanticleer::PadHit hit;
-    while (padHits.pop (hit))
+    for (int taps = 0; taps < 32 && padHits.pop (hit); ++taps)
         voices.trigger (hit.pad, hit.velocity);
+
+    // Note-ons are read straight from the raw bytes: getMessage() would copy long
+    // messages such as SysEx onto the heap, which the audio thread must never do.
+    auto isNoteOn = [] (const juce::MidiMessageMetadata& m)
+    {
+        return m.numBytes == 3 && (m.data[0] & 0xf0) == 0x90 && m.data[2] > 0;
+    };
 
     // Pattern steps and MIDI notes play at their exact sample position, in time order.
     auto midiIt = midi.begin();
@@ -108,7 +121,7 @@ void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
     for (;;)
     {
-        while (midiIt != midi.end() && ! (*midiIt).getMessage().isNoteOn())
+        while (midiIt != midi.end() && ! isNoteOn (*midiIt))
             ++midiIt;
 
         const int midiAt = midiIt != midi.end() ? juce::jlimit (0, numSamples - 1, (*midiIt).samplePosition) : numSamples;
@@ -127,10 +140,11 @@ void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         }
         else
         {
-            const auto message = (*midiIt).getMessage();
+            const auto note = (*midiIt).data[1] & 0x7f;
+            const auto velocity = static_cast<float> ((*midiIt).data[2]) / 127.0f;
             ++midiIt;
             renderUpTo (midiAt);
-            voices.trigger (padForNote[message.getNoteNumber()], message.getFloatVelocity());
+            voices.trigger (padForNote[note], velocity);
         }
     }
     renderUpTo (numSamples);
@@ -179,6 +193,8 @@ void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     }
     else
     {
+        if (wasRunning)
+            click.reset(); // switched off: no rest of a click left to sound at the next Play
         wasRunning = false;
     }
 
@@ -197,6 +213,11 @@ void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     {
         buffer.copyFrom (1, 0, buffer, 0, 0, numSamples); // the click went into channel 0
     }
+
+    // Last: the safety limiter, so a loud beat never clips the sound card.
+    if (limiterOn.load (std::memory_order_relaxed))
+        limiter.process (out, stereo ? buffer.getWritePointer (1) : nullptr, numSamples);
+
     for (int ch = 2; ch < buffer.getNumChannels(); ++ch)
         buffer.copyFrom (ch, 0, buffer, 0, 0, numSamples);
 }
@@ -314,6 +335,7 @@ juce::Result ChanticleerProcessor::saveSong (const juce::File& file)
 
     const juce::ScopedLock sl (songLock);
     songFile = file;
+    songInSongsFolder = file.isAChildOf (songsFolder) ? file.getRelativePathFrom (songsFolder) : juce::String();
     savedSongText = text;
     return juce::Result::ok();
 }
@@ -330,6 +352,7 @@ juce::Result ChanticleerProcessor::loadSong (const juce::File& file)
 
     const juce::ScopedLock sl (songLock);
     songFile = file;
+    songInSongsFolder = file.isAChildOf (songsFolder) ? file.getRelativePathFrom (songsFolder) : juce::String();
     savedSongText = songText();
     return result;
 }
@@ -347,6 +370,7 @@ void ChanticleerProcessor::newSong()
 
     const juce::ScopedLock sl (songLock);
     songFile = juce::File();
+    songInSongsFolder.clear();
     savedSongText = songText();
 }
 
@@ -376,6 +400,8 @@ void ChanticleerProcessor::getStateInformation (juce::MemoryBlock& dest)
     {
         const juce::ScopedLock sl (songLock);
         obj->setProperty ("songFile", songFile.getFullPathName());
+        if (songsFolder != juce::File() && songFile.isAChildOf (songsFolder))
+            obj->setProperty ("songInSongsFolder", songFile.getRelativePathFrom (songsFolder));
         obj->setProperty ("savedSong", savedSongText);
         obj->setProperty ("appearance", appearance.load());
     }
@@ -396,7 +422,22 @@ void ChanticleerProcessor::setStateInformation (const void* data, int size)
     const juce::ScopedLock sl (songLock);
     const auto path = state["songFile"].toString();
     songFile = juce::File::isAbsolutePath (path) ? juce::File (path) : juce::File();
+    songInSongsFolder = state["songInSongsFolder"].toString();
+    if (songsFolder != juce::File() && songInSongsFolder.isNotEmpty())
+        songFile = songsFolder.getChildFile (songInSongsFolder);
+    ++stateRestores;
     savedSongText = state.hasProperty ("savedSong") ? state["savedSong"].toString() : juce::JSON::toString (getSong());
+}
+
+void ChanticleerProcessor::setSongsFolder (const juce::File& folder)
+{
+    // The standalone app restores its state before it knows where the data folder
+    // is (it may be on another drive letter than last time), so the open song is
+    // found again here by its name inside the Songs folder.
+    const juce::ScopedLock sl (songLock);
+    songsFolder = folder;
+    if (songInSongsFolder.isNotEmpty())
+        songFile = folder.getChildFile (songInSongsFolder);
 }
 
 juce::AudioProcessorEditor* ChanticleerProcessor::createEditor()

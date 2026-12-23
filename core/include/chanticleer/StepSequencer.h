@@ -51,6 +51,7 @@ struct PatternBank
     std::array<StepPattern, numSections + 1> patterns;
     std::atomic<int> queuedSection { 0 }; // switches in on the next bar
     std::atomic<bool> fillHeld { false };
+    mutable std::atomic<bool> fillTapped { false }; // set with fillHeld, so a quick tap between two steps still counts
 };
 
 class StepSequencer

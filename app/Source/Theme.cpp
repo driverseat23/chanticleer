@@ -16,7 +16,12 @@ juce::Font makeFont (const juce::Typeface::Ptr& face, float size, float letterSp
     return juce::Font (juce::FontOptions (face).withPointHeight (size).withKerningFactor (letterSpacingEm));
 }
 
-struct Faces
+} // namespace
+
+// The fonts, shared by every open window and released when the last one closes,
+// while JUCE is still running (a static object would outlive it when a DAW
+// unloads the plugin, a known cause of crashes on close).
+struct ThemeFaces
 {
     juce::Typeface::Ptr labelSemi = loadTypeface (DesignAssets::BarlowCondensedSemiBold_ttf, DesignAssets::BarlowCondensedSemiBold_ttfSize);
     juce::Typeface::Ptr labelBold = loadTypeface (DesignAssets::BarlowCondensedBold_ttf, DesignAssets::BarlowCondensedBold_ttfSize);
@@ -24,10 +29,12 @@ struct Faces
     juce::Typeface::Ptr mono = loadTypeface (DesignAssets::ShareTechMonoRegular_ttf, DesignAssets::ShareTechMonoRegular_ttfSize);
 };
 
-const Faces& faces()
+namespace
 {
-    static const Faces f;
-    return f;
+juce::SharedResourcePointer<ThemeFaces> faces()
+{
+    // A window's Theme keeps the shared fonts alive, so this finds them.
+    return {};
 }
 } // namespace
 
@@ -69,10 +76,10 @@ void Theme::update()
         onChange();
 }
 
-juce::Font Theme::label (float size, bool bold) { return makeFont (bold ? faces().labelBold : faces().labelSemi, size, 0.06f); }
-juce::Font Theme::silkscreen (float size) { return makeFont (faces().labelSemi, size, 0.14f); }
-juce::Font Theme::lcd (float size) { return makeFont (faces().mono, size, 0.0f); }
-juce::Font Theme::body (float size) { return makeFont (faces().sans, size, 0.0f); }
+juce::Font Theme::label (float size, bool bold) { return makeFont (bold ? faces()->labelBold : faces()->labelSemi, size, 0.06f); }
+juce::Font Theme::silkscreen (float size) { return makeFont (faces()->labelSemi, size, 0.14f); }
+juce::Font Theme::lcd (float size) { return makeFont (faces()->mono, size, 0.0f); }
+juce::Font Theme::body (float size) { return makeFont (faces()->sans, size, 0.0f); }
 
 std::unique_ptr<juce::Drawable> Theme::createMark() const
 {

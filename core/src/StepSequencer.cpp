@@ -121,7 +121,9 @@ int StepSequencer::run (const StepPattern* single, const PatternBank* bank, int 
         const StepPattern* pattern = single;
         if (bank != nullptr)
         {
+            // A tap on Fill that started and ended between two steps still plays the fill.
             const bool fillHeld = bank->fillHeld.load (std::memory_order_relaxed);
+            const bool fillTapped = bank->fillTapped.exchange (false, std::memory_order_relaxed);
             if (barLine)
             {
                 const int queued = std::clamp (bank->queuedSection.load (std::memory_order_relaxed), 0, PatternBank::numSections - 1);
@@ -133,7 +135,7 @@ int StepSequencer::run (const StepPattern* single, const PatternBank* bank, int 
                 if (! fillHeld)
                     fillActive = false;
             }
-            if (fillHeld)
+            if (fillHeld || fillTapped)
                 fillActive = true;
 
             pattern = &bank->patterns[static_cast<size_t> (fillActive ? PatternBank::fill : playingSection)];

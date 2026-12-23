@@ -7,6 +7,7 @@
 #include "chanticleer/DrumVoices.h"
 #include "chanticleer/PadLayout.h"
 #include "chanticleer/PlayEffects.h"
+#include "chanticleer/SafetyLimiter.h"
 #include "chanticleer/StepSequencer.h"
 #include "chanticleer/TriggerQueue.h"
 
@@ -61,8 +62,14 @@ public:
 
     // Where named songs live: "Chanticleer data\Songs" next to the .exe. Set by the
     // standalone app only; a plugin's songs live in the DAW's project instead.
-    void setSongsFolder (const juce::File& folder) { songsFolder = folder; }
+    void setSongsFolder (const juce::File& folder);
     juce::File getSongsFolder() const { return songsFolder; }
+
+    // The safety limiter on the output (always on in the app; off only to compare in tests).
+    void setLimiterOn (bool on) noexcept { limiterOn.store (on); }
+
+    // Counts the times a saved state was restored (by a DAW), so an open window can refresh.
+    int getStateRestores() const noexcept { return stateRestores.load(); }
 
     // Light, dark or system (0, 1, 2), kept with the state.
     int getAppearance() const noexcept { return appearance.load(); }
@@ -96,7 +103,12 @@ public:
     }
     int getQueuedSection() const noexcept { return bank.queuedSection.load(); }
     int getPlayingSection() const noexcept { return playingSection.load(); } // -1 when stopped
-    void setFillHeld (bool held) noexcept { bank.fillHeld.store (held); }
+    void setFillHeld (bool held) noexcept
+    {
+        if (held)
+            bank.fillTapped.store (true);
+        bank.fillHeld.store (held);
+    }
     bool isFillHeld() const noexcept { return bank.fillHeld.load(); }
     bool isFillPlaying() const noexcept { return fillPlaying.load(); }
 
@@ -139,6 +151,11 @@ private:
     juce::File songFile;
     juce::String savedSongText;
     juce::File songsFolder;
+    chanticleer::SafetyLimiter limiter;
+    std::atomic<bool> limiterOn { true };
+    std::atomic<int> stateRestores { 0 };
+    juce::String songInSongsFolder; // the open song's name inside the Songs folder, kept by
+                                    // name so a USB stick that changes drive letter still finds it
     std::atomic<int> appearance { 2 };
 
     chanticleer::PatternBank bank;

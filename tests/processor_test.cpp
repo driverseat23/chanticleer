@@ -142,6 +142,28 @@ int main()
         check (buffer.getMagnitude (0, 0, 480) > 0.3f && processor.getPlayingStep() == 4, "the kick plays on its step");
     }
 
+    // Taps made while the audio is off are dropped, not all played at once later;
+    // and a long MIDI message (SysEx) next to a note is skipped safely.
+    {
+        ChanticleerProcessor processor;
+        processor.prepareToPlay (48000.0, 512);
+        for (int i = 0; i < 200; ++i)
+            processor.playPad (0, 1.0f);
+        processor.prepareToPlay (48000.0, 512); // the audio restarts
+        juce::AudioBuffer<float> buffer (2, 512);
+        processor.processBlock (buffer, midi);
+        check (isSilent (buffer), "taps made while the audio was off are dropped");
+
+        const juce::uint8 sysex[] = { 0x43, 0x10, 0x4c, 0x00, 0x00, 0x7e, 0x00, 0x11, 0x22, 0x33 };
+        juce::MidiBuffer withSysex;
+        withSysex.addEvent (juce::MidiMessage::createSysExMessage (sysex, static_cast<int> (sizeof (sysex))), 0);
+        withSysex.addEvent (juce::MidiMessage::noteOn (10, 36, static_cast<juce::uint8> (120)), 100);
+        buffer.clear();
+        processor.processBlock (buffer, withSysex);
+        check (buffer.getMagnitude (0, 0, 100) == 0.0f && buffer.getMagnitude (0, 100, 412) > 0.05f,
+               "a note after a SysEx message plays on its sample, and the SysEx is skipped");
+    }
+
     // Mutes (L5): a muted group's steps stay silent; the others still play.
     {
         ChanticleerProcessor processor;

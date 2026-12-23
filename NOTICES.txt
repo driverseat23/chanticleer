@@ -1,0 +1,16 @@
+Chanticleer, a virtual drum machine
+Copyright (C) 2026 the Chanticleer authors
+
+This program is free software: you can redistribute it and/or modify it under the
+terms of the GNU Affero General Public License, version 3 (see LICENSE). Its full
+source code is at https://github.com/driverseat23/chanticleer
+
+It is built with JUCE 8 (https://juce.com), used under the AGPLv3.
+
+Fonts packed into the program, each under the SIL Open Font License 1.1:
+- Barlow and Barlow Condensed, Copyright 2017 The Barlow Project Authors
+  (see OFL-Barlow.txt)
+- Share Tech Mono, Copyright 2012 Carrois Type Design, Ralph du Carrois
+  (see OFL-ShareTechMono.txt)
+
+Keep this folder with the program when you copy it.

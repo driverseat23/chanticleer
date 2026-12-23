@@ -7,7 +7,7 @@ cmake_minimum_required(VERSION 3.25)
 # redistributable on another laptop. Must be set before project().
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(Chanticleer VERSION 0.0.1 LANGUAGES C CXX)
+project(Chanticleer VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

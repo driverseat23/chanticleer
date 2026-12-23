@@ -13,6 +13,8 @@
 
 #include <functional>
 
+struct ThemeFaces;
+
 class Theme final : private juce::DarkModeSettingListener
 {
 public:
@@ -47,6 +49,7 @@ private:
     void darkModeSettingChanged() override;
     void update();
 
+    juce::SharedResourcePointer<ThemeFaces> fonts; // keeps the fonts loaded while a window is open
     Appearance appearance = Appearance::system;
     bool dark = false;
 };

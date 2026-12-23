@@ -216,6 +216,15 @@ int main()
             fillToBarEnd = fillToBarEnd && rest[i].pad == 2;
         check (fillToBarEnd && rest.back().pad == 1, "after letting go, the fill ends the bar and the section comes back");
         check (! seq.isFillPlaying(), "the fill is over on the next bar line");
+
+        // A quick tap on Fill that starts and ends between two steps still plays the fill.
+        bank.fillTapped = true; // what setFillHeld (true) leaves behind
+        bank.fillHeld = false;  // already let go
+        auto tapped = run (seq, bank, 3 * 6000, 512);
+        bool allFill = tapped.size() == 3;
+        for (const auto& h : tapped)
+            allFill = allFill && h.pad == 2;
+        check (allFill && seq.isFillPlaying(), "a quick tap on Fill between two steps plays the fill");
     }
 
     // Tap tempo (L3): steady taps give their tempo; a long pause starts over.

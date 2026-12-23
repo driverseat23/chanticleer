@@ -114,7 +114,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: Chanticleer-exe
-          path: build/app/Chanticleer_artefacts/Release/Standalone/Chanticleer.exe
+          path: |
+            build/app/Chanticleer_artefacts/Release/Standalone/Chanticleer.exe
+            build/app/Chanticleer_artefacts/Release/Standalone/Licences/
           if-no-files-found: error
 
       - name: Offer the .vst3 for download

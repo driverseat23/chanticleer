@@ -77,7 +77,7 @@ public:
                                                                       juce::String {},
                                                                       nullptr,
                                                                       juce::Array<juce::StandalonePluginHolder::PluginInOuts> {},
-                                                                      false);
+                                                                      true); // a plugged-in MIDI keyboard plays the pads
 
         // Named songs go in "Chanticleer data\Songs" (P5). The last state, song
         // included, was already restored from the settings file by the holder.

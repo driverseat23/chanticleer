@@ -10,12 +10,13 @@ third-party samples are used.
 - Bank A: inspired by The Cure and The Smiths
 - Bank B: inspired by trip-hop
 
-Status: Phase 0 (foundations). Licensed under AGPLv3.
+Status: v0.1 (kit A3, touch pads, step patterns, Play mode controls, saving songs).
+Licensed under AGPLv3; see NOTICES.txt for the fonts and libraries it includes.
 
 ## Build the app
 
-See [docs/building.md](docs/building.md). Phase 0 builds an empty app and VST3 plugin
-that play a click on every beat.
+See [docs/building.md](docs/building.md). The build makes the portable app
+(Chanticleer.exe, with a Licences folder to keep beside it) and the VST3 plugin.
 
 ## Listen to the prototype kits
 

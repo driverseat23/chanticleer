@@ -6,6 +6,8 @@
 
 #include "PluginProcessor.h"
 
+#include <juce_audio_formats/juce_audio_formats.h>
+
 #include <chrono>
 #include <cmath>
 #include <functional>
@@ -183,6 +185,77 @@ int main()
         for (const auto x : audio)
             peak = std::max (peak, std::abs (x));
         std::printf ("An ordinary beat peaks at %.2f (1.00 is the most a sound card takes)\n", peak);
+    }
+
+    // Safety limiter: a simple beat with the effects pad pushed (the code review's
+    // case) never goes over full scale, and an ordinary beat passes through untouched.
+    // With CHANTICLEER_RENDER_DIR set it also writes before/after WAVs to listen to.
+    {
+        struct Setting
+        {
+            float space, grit;
+            const char* name;
+        };
+        const Setting settings[] = { { 0.0f, 0.0f, "untouched" }, { 1.0f, 0.0f, "full-space" }, { 1.0f, 1.0f, "full-space-and-grit" } };
+        const auto renderDir = juce::SystemStats::getEnvironmentVariable ("CHANTICLEER_RENDER_DIR", {});
+
+        for (const auto& setting : settings)
+        {
+            std::vector<float> versions[2][2]; // [limiter off/on][left/right]
+            for (int on = 0; on < 2; ++on)
+            {
+                ChanticleerProcessor p;
+                p.prepareToPlay (48000.0, 512);
+                const auto v = chanticleer::StepPattern::defaultVelocity;
+                for (int step = 0; step < 16; step += 2)
+                    p.getPattern().set (8, step, { v, false });
+                p.getPattern().set (kickSlot, 0, { v, false });
+                p.getPattern().set (kickSlot, 8, { v, false });
+                p.getPattern().set (kickSlot, 10, { v, false });
+                p.getPattern().set (13, 4, { v, false });
+                p.getPattern().set (13, 12, { v, false });
+                p.getEffects().setSpace (setting.space);
+                p.getEffects().setGrit (setting.grit);
+                p.setLimiterOn (on == 1);
+                p.setPlaying (true);
+
+                juce::AudioBuffer<float> buffer (2, 512);
+                juce::MidiBuffer midi;
+                for (int block = 0; block < 48000 * 8 / 512; ++block)
+                {
+                    p.processBlock (buffer, midi);
+                    for (int ch = 0; ch < 2; ++ch)
+                        versions[on][ch].insert (versions[on][ch].end(), buffer.getReadPointer (ch), buffer.getReadPointer (ch) + 512);
+                }
+            }
+
+            float peakOff = 0.0f, peakOn = 0.0f;
+            bool same = true;
+            for (int ch = 0; ch < 2; ++ch)
+                for (size_t i = 0; i < versions[0][ch].size(); ++i)
+                {
+                    peakOff = std::max (peakOff, std::abs (versions[0][ch][i]));
+                    peakOn = std::max (peakOn, std::abs (versions[1][ch][i]));
+                    same = same && versions[0][ch][i] == versions[1][ch][i];
+                }
+            std::printf ("Limiter, effects pad %s: peak %.2f without, %.2f with\n", setting.name, peakOff, peakOn);
+            check (peakOn <= 1.0f, "with the limiter the output never goes over full scale");
+            if (peakOff < chanticleer::SafetyLimiter::ceiling)
+                check (same, "a beat that does not reach the ceiling passes through the limiter untouched");
+
+            if (renderDir.isNotEmpty())
+                for (int on = 0; on < 2; ++on)
+                {
+                    juce::AudioBuffer<float> audio (2, static_cast<int> (versions[on][0].size()));
+                    for (int ch = 0; ch < 2; ++ch)
+                        audio.copyFrom (ch, 0, versions[on][ch].data(), audio.getNumSamples());
+                    const auto file = juce::File (renderDir).getChildFile (juce::String (setting.name) + (on == 1 ? "-after" : "-before") + ".wav");
+                    file.deleteFile();
+                    juce::WavAudioFormat wav;
+                    if (auto writer = std::unique_ptr<juce::AudioFormatWriter> (wav.createWriterFor (new juce::FileOutputStream (file), 48000.0, 2, 24, {}, 0)))
+                        writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
+                }
+        }
     }
 
     // Speed: every pad on every step, accents, full space and grit, metronome on.

@@ -115,3 +115,17 @@ target_link_libraries(Chanticleer
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags
 )
+
+# Licence notices travel with every copy (AGPLv3 and the fonts' Open Font License):
+# a Licences folder next to the .exe, and inside the .vst3 bundle.
+set(CHANTICLEER_NOTICES
+    ${PROJECT_SOURCE_DIR}/NOTICES.txt
+    ${PROJECT_SOURCE_DIR}/LICENSE
+    ${design_dir}/fonts/OFL-Barlow.txt
+    ${design_dir}/fonts/OFL-ShareTechMono.txt)
+add_custom_command(TARGET Chanticleer_Standalone POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:Chanticleer_Standalone>/Licences"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CHANTICLEER_NOTICES} "$<TARGET_FILE_DIR:Chanticleer_Standalone>/Licences")
+add_custom_command(TARGET Chanticleer_VST3 POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:Chanticleer_VST3>/../Resources/Licences"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different ${CHANTICLEER_NOTICES} "$<TARGET_FILE_DIR:Chanticleer_VST3>/../Resources/Licences")

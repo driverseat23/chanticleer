@@ -66,7 +66,10 @@ private:
 
     // Pads, sections, effects, mutes
     std::array<std::unique_ptr<TapPad>, 16> pads;
-    std::array<bool, 16> keyHeld {};
+    juce::Array<int> heldKeys;          // keys down now, so held keys don't repeat
+    bool fillShownByHold = false;
+    bool wasDirty = false;
+    int seenRestores = 0;
     std::array<juce::TextButton, chanticleer::PatternBank::numSections> sectionButtons;
     std::unique_ptr<HoldKey> fillButton;
     std::unique_ptr<EffectsPad> effectsPad;

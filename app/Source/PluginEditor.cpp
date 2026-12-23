@@ -294,10 +294,25 @@ public:
         }
     }
 
+    // Each finger has its own press, and keeps the pattern it landed on even if the
+    // section changes before it lifts.
+    struct Press
+    {
+        chanticleer::StepPattern* pattern = nullptr;
+        int row = -1, step = -1;
+        float startVelocity = 0.0f;
+        bool dragged = false;
+    };
+
+    Press& pressFor (const juce::MouseEvent& e)
+    {
+        return presses[static_cast<size_t> (e.source.getIndex()) % presses.size()];
+    }
+
     void mouseDown (const juce::MouseEvent& e) override
     {
-        dragRow = dragStep = -1;
-        dragged = false;
+        auto& press = pressFor (e);
+        press = {};
         const auto pos = e.getPosition();
         for (size_t r = 0; r < rows.size(); ++r)
         {
@@ -310,8 +325,9 @@ public:
             for (int s = 0; s < steps; ++s)
                 if (cellBounds (row, s).expanded (gap / 2 + 2, gap / 2).contains (pos))
                 {
-                    dragRow = rows[r];
-                    dragStep = s;
+                    press.pattern = &processor.getPattern();
+                    press.row = rows[r];
+                    press.step = s;
                     return;
                 }
         }
@@ -319,36 +335,37 @@ public:
 
     void mouseDrag (const juce::MouseEvent& e) override
     {
-        if (dragRow < 0 || (! dragged && std::abs (e.getDistanceFromDragStartY()) < 8))
+        auto& press = pressFor (e);
+        if (press.pattern == nullptr || (! press.dragged && std::abs (e.getDistanceFromDragStartY()) < 8))
             return;
-        auto& pattern = processor.getPattern();
-        auto step = pattern.get (dragRow, dragStep);
-        if (! dragged)
+        auto step = press.pattern->get (press.row, press.step);
+        if (! press.dragged)
         {
-            startVelocity = step.isOn() ? step.velocity : chanticleer::StepPattern::defaultVelocity;
-            dragged = true;
+            press.startVelocity = step.isOn() ? step.velocity : chanticleer::StepPattern::defaultVelocity;
+            press.dragged = true;
         }
-        step.velocity = juce::jlimit (0.1f, 1.0f, startVelocity - static_cast<float> (e.getDistanceFromDragStartY()) / 150.0f);
-        pattern.set (dragRow, dragStep, step);
+        step.velocity = juce::jlimit (0.1f, 1.0f, press.startVelocity - static_cast<float> (e.getDistanceFromDragStartY()) / 150.0f);
+        press.pattern->set (press.row, press.step, step);
         repaint();
     }
 
-    void mouseUp (const juce::MouseEvent&) override
+    void mouseUp (const juce::MouseEvent& e) override
     {
-        if (dragRow >= 0 && ! dragged)
+        auto& press = pressFor (e);
+        if (press.pattern != nullptr && ! press.dragged)
         {
             // Tap: off, on, accent, off.
-            auto& pattern = processor.getPattern();
-            const auto step = pattern.get (dragRow, dragStep);
+            auto& pattern = *press.pattern;
+            const auto step = pattern.get (press.row, press.step);
             if (! step.isOn())
-                pattern.set (dragRow, dragStep, { chanticleer::StepPattern::defaultVelocity, false });
+                pattern.set (press.row, press.step, { chanticleer::StepPattern::defaultVelocity, false });
             else if (! step.accent)
-                pattern.set (dragRow, dragStep, { step.velocity, true });
+                pattern.set (press.row, press.step, { step.velocity, true });
             else
-                pattern.set (dragRow, dragStep, {});
+                pattern.set (press.row, press.step, {});
             repaint();
         }
-        dragRow = dragStep = -1;
+        press = {};
     }
 
 private:
@@ -406,10 +423,9 @@ private:
     ChanticleerProcessor& processor;
     const Theme& theme;
     std::vector<int> rows;
-    int dragRow = -1, dragStep = -1, lastStep = -2;
+    std::array<Press, 16> presses {};
+    int lastStep = -2;
     const chanticleer::StepPattern* lastPattern = nullptr;
-    float startVelocity = 0.0f;
-    bool dragged = false;
 };
 
 //==============================================================================
@@ -500,10 +516,16 @@ public:
         for (const auto& file : files)
         {
             auto* b = keys.add (new juce::TextButton (file.getFileNameWithoutExtension()));
-            b->onClick = [this, file] { onPicked (file); };
+            // A finger that scrolled the list is not a tap on the song under it.
+            b->onClick = [this, b, file]
+            {
+                if (! fingerMoved && ! viewport.isCurrentlyScrollingOnDrag())
+                    onPicked (file);
+            };
             keyOnly (*b);
             list.addAndMakeVisible (b);
         }
+        list.addMouseListener (&watcher, true);
         viewport.setViewedComponent (&list, false);
         viewport.setScrollBarsShown (true, false);
         viewport.setScrollOnDragMode (juce::Viewport::ScrollOnDragMode::all); // drag the list with a finger
@@ -548,6 +570,21 @@ public:
     }
 
 private:
+    // Watches every press inside the list (as a listener on it) to tell a tap from a scroll.
+    struct ScrollWatcher final : juce::MouseListener
+    {
+        explicit ScrollWatcher (bool& m) : moved (m) {}
+        void mouseDown (const juce::MouseEvent&) override { moved = false; }
+        void mouseDrag (const juce::MouseEvent& e) override
+        {
+            if (e.getDistanceFromDragStart() > 8)
+                moved = true;
+        }
+        bool& moved;
+    };
+
+    bool fingerMoved = false;
+    ScrollWatcher watcher { fingerMoved };
     const Theme& theme;
     std::function<void (juce::File)> onPicked;
     juce::OwnedArray<juce::TextButton> keys;
@@ -583,8 +620,8 @@ ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
 
     // Transport (L3): play and stop, tempo, metronome, full screen.
     key (playButton, "Play", [this] { processor.setPlaying (! processor.isPlaying()); updateTransport(); });
-    key (tempoDown, "-", [this] { processor.setTempo (std::round (processor.getTempo()) - 1.0); updateTransport(); });
-    key (tempoUp, "+", [this] { processor.setTempo (std::round (processor.getTempo()) + 1.0); updateTransport(); });
+    key (tempoDown, "-", [this] { processor.setTempo (std::ceil (processor.getTempo()) - 1.0); updateTransport(); });
+    key (tempoUp, "+", [this] { processor.setTempo (std::floor (processor.getTempo()) + 1.0); updateTransport(); });
     tempoDown.setRepeatSpeed (400, 80); // hold to keep changing
     tempoUp.setRepeatSpeed (400, 80);
     key (clickButton, "Metronome", [this] { processor.setClickRunning (! processor.isClickRunning()); updateTransport(); });
@@ -704,6 +741,7 @@ ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
         processor.setAppearance (static_cast<int> (theme.getAppearance()));
         themeChanged();
     };
+    seenRestores = processor.getStateRestores();
     theme.setAppearance (static_cast<Theme::Appearance> (processor.getAppearance()));
     updateTransport();
     updateSections();
@@ -791,13 +829,22 @@ void ChanticleerEditor::updateSections()
 
 void ChanticleerEditor::pressFill (bool down)
 {
-    if (processor.isPlaying())
+    if (! down)
+    {
+        // Letting go always ends the fill, even if playback stopped while it was held.
+        processor.setFillHeld (false);
+        if (fillShownByHold)
+            processor.showPattern (processor.getQueuedSection());
+        fillShownByHold = false;
+    }
+    else if (processor.isPlaying())
     {
         // Playing: the fill plays while held, and its steps show meanwhile.
-        processor.setFillHeld (down);
-        processor.showPattern (down ? PatternBank::fill : processor.getQueuedSection());
+        processor.setFillHeld (true);
+        fillShownByHold = processor.getShownPattern() != PatternBank::fill;
+        processor.showPattern (PatternBank::fill);
     }
-    else if (down)
+    else
     {
         // Stopped: a tap shows the fill's steps to edit; another tap goes back.
         const bool showingFill = processor.getShownPattern() == PatternBank::fill;
@@ -832,12 +879,24 @@ void ChanticleerEditor::timerCallback()
     }
     updateSections();
 
+    // A DAW restored a saved state while the window was open: show it.
+    if (const int restores = processor.getStateRestores(); restores != seenRestores)
+    {
+        seenRestores = restores;
+        theme.setAppearance (static_cast<Theme::Appearance> (processor.getAppearance()));
+        songChanged();
+    }
+
     // The song's name, and whether it has changes that are not saved yet.
     if (blinkCount % 15 == 0)
     {
         auto line = processor.getSongName();
-        if (processor.hasUnsavedChanges())
+        const bool dirty = processor.hasUnsavedChanges();
+        if (dirty)
             line += juce::String (juce::CharPointer_UTF8 (" \xc2\xb7 not saved"));
+        if (dirty && ! wasDirty) // a DAW then knows its project has changed, and offers to save it
+            processor.updateHostDisplay (juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged (true));
+        wasDirty = dirty;
         if (line != songLine)
         {
             songLine = line;
@@ -867,6 +926,12 @@ void ChanticleerEditor::toggleFullScreen()
 
 bool ChanticleerEditor::keyPressed (const juce::KeyPress& key)
 {
+    // Windows repeats a held key: act on the first press only (U5).
+    const int code = key.getKeyCode();
+    if (heldKeys.contains (code))
+        return true;
+    heldKeys.add (code);
+
     if (key == juce::KeyPress::F11Key && fullScreenButton.isVisible())
     {
         toggleFullScreen();
@@ -883,7 +948,8 @@ bool ChanticleerEditor::keyPressed (const juce::KeyPress& key)
         return true;
     }
 
-    const auto c = juce::CharacterFunctions::toUpperCase (key.getTextCharacter());
+    // By key, not by typed character, so Shift with 1 to 4 still finds those pads.
+    const auto c = juce::CharacterFunctions::toUpperCase (static_cast<juce::juce_wchar> (code));
     if (c == 'T')
     {
         tapTempo();
@@ -893,21 +959,18 @@ bool ChanticleerEditor::keyPressed (const juce::KeyPress& key)
     {
         if (c != static_cast<juce::juce_wchar> (chanticleer::padSlots[i].key))
             continue;
-        if (! keyHeld[i]) // holding a key down does not repeat the hit
-        {
-            keyHeld[i] = true;
-            pads[i]->hit (key.getModifiers().isShiftDown() ? 1.0f : 0.8f);
-        }
+        pads[i]->hit (key.getModifiers().isShiftDown() ? 1.0f : 0.8f);
         return true;
     }
+    heldKeys.removeFirstMatchingValue (code); // not ours: let it repeat
     return false;
 }
 
 bool ChanticleerEditor::keyStateChanged (bool)
 {
-    for (size_t i = 0; i < chanticleer::padSlots.size(); ++i)
-        if (keyHeld[i] && ! juce::KeyPress::isKeyCurrentlyDown (static_cast<int> (chanticleer::padSlots[i].key)))
-            keyHeld[i] = false;
+    for (int i = heldKeys.size(); --i >= 0;)
+        if (! juce::KeyPress::isKeyCurrentlyDown (heldKeys[i]))
+            heldKeys.remove (i);
     return false;
 }
 
@@ -1112,7 +1175,8 @@ void ChanticleerEditor::resized()
 // Songs
 void ChanticleerEditor::showMessage (const juce::String& title, const juce::String& text)
 {
-    juce::AlertWindow::showAsync (juce::MessageBoxOptions().withTitle (title).withMessage (text).withButton ("OK"), nullptr);
+    juce::AlertWindow::showAsync (juce::MessageBoxOptions().withTitle (title).withMessage (text).withButton ("OK")
+                                      .withAssociatedComponent (this), nullptr); // this: the dialog takes the app's look
 }
 
 void ChanticleerEditor::confirmDiscard (std::function<void()> then)
@@ -1126,7 +1190,8 @@ void ChanticleerEditor::confirmDiscard (std::function<void()> then)
                                       .withTitle ("Changes not saved")
                                       .withMessage ("\"" + processor.getSongName() + "\" has changes that are not saved. They will be lost.")
                                       .withButton ("Lose changes")
-                                      .withButton ("Cancel"),
+                                      .withButton ("Cancel")
+                                      .withAssociatedComponent (this),
                                   [safe = juce::Component::SafePointer<ChanticleerEditor> (this), then] (int result)
                                   {
                                       if (safe != nullptr && result == 1)
@@ -1187,6 +1252,7 @@ void ChanticleerEditor::openSong (const juce::File& file)
 void ChanticleerEditor::saveSongPressed()
 {
     saveDialog = std::make_unique<juce::AlertWindow> ("Save song", "Name this song.", juce::MessageBoxIconType::NoIcon);
+    saveDialog->setLookAndFeel (&lookAndFeel);
     saveDialog->addTextEditor ("name", processor.getSongFile() != juce::File() ? processor.getSongName() : juce::String());
     saveDialog->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
     saveDialog->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
@@ -1212,7 +1278,8 @@ void ChanticleerEditor::saveSongPressed()
                                               .withTitle ("Replace \"" + name + "\"?")
                                               .withMessage ("A song with this name already exists. Saving replaces it.")
                                               .withButton ("Replace")
-                                              .withButton ("Cancel"),
+                                              .withButton ("Cancel")
+                                              .withAssociatedComponent (safe.getComponent()),
                                           [safe, file] (int r)
                                           {
                                               if (safe != nullptr && r == 1)
