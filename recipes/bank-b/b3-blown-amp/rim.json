@@ -1,0 +1,58 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "b3-blown-amp/rim",
+  "name": "Rim",
+  "pad": "rim",
+  "model": "struck_wood",
+  "seed": 2303,
+  "params": {
+    "wood_seed": 2303,
+    "modes_hz": [
+      430.0,
+      905.0,
+      1620.0,
+      2580.0
+    ],
+    "gains_db": [
+      -6,
+      0,
+      -1,
+      -6
+    ],
+    "decay_ms": [
+      28.0,
+      22.0,
+      15.0,
+      9.0
+    ],
+    "grain_hz": [
+      2800.0,
+      9000.0
+    ],
+    "grain_db": -19.0,
+    "grain_ms": 5.0,
+    "click_level": 0.4,
+    "length_ms": 600
+  },
+  "chain": [
+    {
+      "stage": "blown_amp",
+      "drive": 3.5,
+      "speaker_hz": 5200.0,
+      "room_mix": 0.3,
+      "room_ms": 95.0,
+      "clean_low": 0.0,
+      "attack_ms": 2.5,
+      "release_ms": 170.0,
+      "squash": 0.45
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}

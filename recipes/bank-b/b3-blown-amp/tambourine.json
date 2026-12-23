@@ -1,0 +1,40 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "b3-blown-amp/tambourine",
+  "name": "Tambourine",
+  "pad": "tambourine",
+  "model": "jingles",
+  "seed": 2308,
+  "params": {
+    "metal_seed": 96,
+    "pairs": 8,
+    "lo_hz": 3200.0,
+    "hi_hz": 11500.0,
+    "rattle_ms": 38.0,
+    "gap_ms": 9.0,
+    "ring_ms": 32.0,
+    "hand_level": 0.35,
+    "length_ms": 700
+  },
+  "chain": [
+    {
+      "stage": "blown_amp",
+      "drive": 2.0,
+      "speaker_hz": 8500.0,
+      "room_mix": 0.16,
+      "room_ms": 95.0,
+      "clean_low": 0.0,
+      "attack_ms": 2.5,
+      "release_ms": 170.0,
+      "squash": 0.35
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}

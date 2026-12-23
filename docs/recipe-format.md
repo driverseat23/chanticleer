@@ -64,27 +64,32 @@ Folder names: `bank-<letter>/<kit id>/`. File names are lowercase with hyphens.
 | `music_box` | C1 toy bell | Three bar-like partials with a plectrum tick |
 | `mouth_pop` | C1 pop | Fast rising sine with a little breath |
 | `rubber_squeak` | C1 squeak | Buzzing reed that bends up and down, through two formants |
-| `body_clap` | C2 clap | Clap-like noise bursts over a short low drum tone |
-| `bead_shaker` | C2 shaker | Many tiny random clicks that swell and fade |
+| `body_clap` | C2 and B2 clap | Clap-like noise bursts over a short low drum tone |
+| `bead_shaker` | C2, B2 and B4 shaker | Many tiny random clicks that swell and fade |
 | `nylon_string` | C2 string | Two muted plucked strings slightly apart in pitch, through guitar-body resonances |
 | `wood_knock` | C2 knock | Four short wooden modes with a soft tap |
 | `jazz_kick`, `jazz_snare` | C3 kick and snare | The B1 modal drums, with per-hit drift in tuning and decay |
 | `brush_sweep` | C3 brush | Noise that swells and fades like wires sliding on a drum head |
 | `stick_click` | C3 stick | Four short wooden modes with a bright tap |
-| `bronze_cymbal` | C3 ride and pedal hat, new A3 hats and ride | Hundreds of ringing modes with frequency-dependent decay, stick tick, splash and wash |
+| `bronze_cymbal` | C3 ride and pedal hat; new A3, B2 and B3 hats and rides; B4 hats | Hundreds of ringing modes with frequency-dependent decay, stick tick, splash and wash |
 | `upright_piano` | C3 piano | Three stiff strings per note, felt hammer, soundboard thump, two-stage decay and damper |
 | `muted_trumpet` | C3 trumpet | Lip pulses that sharpen with loudness, through a mute with a hand opening and closing |
 | `bronze_hat` | C4 open hat | `bronze_cymbal` plus the sizzle of two cymbals touching |
 | `glass_bell` | C4 bell | Two-sine frequency modulation with a soft octave below and tremolo |
 | `water_drop` | C4 drop | Sine that dips and flicks up, with fading echoes |
 | `reverse_swell` | C4 swell | Noise and a note that rush in and stop |
-| `drum_head` | New A3 kick and toms | A struck skin: strong tones that sink to pitch, dozens of short skin modes, stick click |
-| `wired_snare` | New A3 snare | `drum_head` plus steel wires that start late, hold, then settle |
-| `bronze_crash` | New A3 crash | Hundreds of ringing modes whose shimmer blooms after the hit |
+| `drum_head` | New A3 kick and toms, B2 tom, B3 kick and toms, B4 hand drums | A struck skin: strong tones that sink to pitch, dozens of short skin modes, stick click |
+| `wired_snare` | New A3, B2, B3 and B4 snare | `drum_head` plus steel wires that start late, hold, then settle |
+| `bronze_crash` | New A3 and B3 crash | Hundreds of ringing modes whose shimmer blooms after the hit |
 | `wind_chimes` | New A3 chimes | Random knocks on small metal tubes, each a pair of nearly equal tones |
+| `sub_drum` | B2 kick and sub bass | `drum_head` for the punch over a long, saturated low tone |
+| `struck_wood` | B2 and B3 rim, B4 wood block | A few clear wooden tones, two dozen very short ones and a contact click |
+| `jingles` | B3 and B4 tambourine | Pairs of thin steel discs that rattle against each other, quickly at first and then less |
+| `circuit_808` | B4 kick | The TR-808 bass drum circuit: a pulse rings a resonant filter that starts over an octave high for 6 ms, then sinks a little as it fades |
+| `cross_stick` | B4 rimshot | A stick knocked on a snare drum's rim: damped wooden tones, the head and shell underneath, a touch of wires |
 
 The C++ Kit Factory renders the retired A3's models and all of the new A3's (`a3-grey-cathedral`), including
-the `gated_hall` stage. The `modal_*` and Bank C models exist in the Python reference only; the C++ tool skips
+the `gated_hall` stage. The other models and stages (Bank B and Bank C) exist in the Python reference only; the C++ tool skips
 recipes that use them, or a stage it doesn't know, until they are ported (v0.4).
 
 ## Chain stages (v1)
@@ -100,6 +105,9 @@ recipes that use them, or a stage it doesn't know, until they are ported (v0.4).
 | `chop` | `drive`, `rate_hz`, `bits`, `gate_ms`, `lp_hz` (saturation, old-sampler resolution, end cut short) |
 | `old_record` | `room_mix`, `room_ms`, `drive`, `lp_hz` (small room, gentle saturation, softened treble) |
 | `gated_hall` | `gate_mix`, `gate_ms`, `hall_mix`, `hall_s`, `crush`, `drive`, `lp_hz` (parallel compression, a reverb burst that cuts off, a long dark hall) |
+| `dusty_sampler` | `room_mix`, `room_ms`, `drive`, `rate_hz`, `bits`, `lp_hz`, `crackle_per_s`, `crackle_db` (small room, tape saturation, old-sampler resolution, a little crackle) |
+| `blown_amp` | `drive`, `speaker_hz`, `room_mix`, `room_ms`, `clean_low`, `attack_ms`, `release_ms`, `squash` (overdriven practice amp and speaker, room, pumping compressor) |
+| `dub_desk` | `drive`, `echo_mix`, `echo_ms`, `feedback`, `echo_lp_hz`, `spring_mix`, `spring_s`, `lp_hz` (saturation, tape echo that darkens with each repeat, spring reverb) |
 | `haze` | `chorus_mix`, `chorus_hz`, `verb_mix`, `verb_ms`, `lp_hz` (slow chorus, then a small dark reverb) |
 
 ## Rendering and determinism

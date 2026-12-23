@@ -1,0 +1,63 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "b3-blown-amp/kick",
+  "name": "Kick",
+  "pad": "kick",
+  "model": "drum_head",
+  "seed": 2301,
+  "params": {
+    "head_seed": 2301,
+    "f0_hz": 60.0,
+    "glide": 0.5,
+    "glide_ms": 20.0,
+    "fade_db_s": 78.0,
+    "ratios": [
+      1.0,
+      1.7,
+      2.5,
+      3.4
+    ],
+    "gains_db": [
+      0,
+      -6,
+      -12,
+      -16
+    ],
+    "overtone_fade": 1.5,
+    "skin_modes": 80,
+    "skin_db": -19.0,
+    "skin_top_hz": 5000.0,
+    "skin_fade_db_s": [
+      110,
+      250
+    ],
+    "stick_level": 0.55,
+    "stick_ms": 3.0,
+    "stick_hz": [
+      1200.0,
+      5500.0
+    ],
+    "length_ms": 900
+  },
+  "chain": [
+    {
+      "stage": "blown_amp",
+      "drive": 5.0,
+      "speaker_hz": 5200.0,
+      "room_mix": 0.18,
+      "room_ms": 95.0,
+      "clean_low": 0.85,
+      "attack_ms": 2.5,
+      "release_ms": 170.0,
+      "squash": 0.45
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}
