@@ -1,0 +1,28 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c3-crooked-swing/tom-floor",
+  "name": "808 bass",
+  "pad": "tom-floor",
+  "model": "sub_808",
+  "seed": 3302,
+  "params": {
+    "f0_hz": 55.0,
+    "punch": 0.9,
+    "punch_ms": 16.0,
+    "hold_ms": 170.0,
+    "decay_ms": 280.0,
+    "drive": 5.0,
+    "asymmetry": 0.25,
+    "out_lp_hz": 2200.0,
+    "length_ms": 1500
+  },
+  "chain": [],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.4,
+      "decay_pct": 6.0
+    }
+  }
+}

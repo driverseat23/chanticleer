@@ -1,0 +1,38 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c4-moon-haze/perc",
+  "name": "Water drop",
+  "pad": "perc",
+  "model": "water_drop",
+  "seed": 3408,
+  "params": {
+    "start_hz": 980.0,
+    "dip_hz": 430.0,
+    "end_hz": 1350.0,
+    "fall_ms": 22.0,
+    "rise_ms": 45.0,
+    "decay_ms": 30.0,
+    "echo_ms": 142.0,
+    "echo_gain": 0.38,
+    "echoes": 4,
+    "length_ms": 1100
+  },
+  "chain": [
+    {
+      "stage": "haze",
+      "chorus_mix": 0.3,
+      "chorus_hz": 0.7,
+      "verb_mix": 0.35,
+      "verb_ms": 220.0,
+      "lp_hz": 6500.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "a3-grey-cathedral/perc",
+  "name": "Wind chimes",
+  "pad": "perc",
+  "model": "wind_chimes",
+  "seed": 141,
+  "params": {
+    "metal_seed": 84,
+    "bars": 26,
+    "lo_hz": 1900.0,
+    "hi_hz": 6800.0,
+    "strikes": 34,
+    "spread_ms": 1700.0,
+    "fade_db_s": 19.0,
+    "overtone_db": -13.0,
+    "length_ms": 5200
+  },
+  "chain": [
+    {
+      "stage": "gated_hall",
+      "gate_mix": 0.0,
+      "gate_ms": 200.0,
+      "hall_mix": 0.35,
+      "hall_s": 3.2,
+      "crush": 0.0,
+      "drive": 1.0,
+      "lp_hz": 11000.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.25,
+      "decay_pct": 5.0
+    }
+  }
+}

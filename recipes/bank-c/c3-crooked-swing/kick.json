@@ -1,0 +1,43 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c3-crooked-swing/kick",
+  "name": "Kick",
+  "pad": "kick",
+  "model": "jazz_kick",
+  "seed": 3301,
+  "params": {
+    "f0": 64.0,
+    "decay_ms": 130.0,
+    "pitch_bend": 0.35,
+    "beater_ms": 4.0,
+    "mode_gain": [
+      1.0,
+      0.4,
+      0.22,
+      0.12,
+      0.08,
+      0.05,
+      0.03,
+      0.02
+    ],
+    "length_ms": 700
+  },
+  "chain": [
+    {
+      "stage": "chop",
+      "drive": 2.6,
+      "rate_hz": 26000,
+      "bits": 12,
+      "gate_ms": 230.0,
+      "lp_hz": 7000.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.4,
+      "decay_pct": 6.0
+    }
+  }
+}

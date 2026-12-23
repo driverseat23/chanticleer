@@ -1,0 +1,75 @@
+{
+  "format": "chanticleer-kit",
+  "version": 1,
+  "id": "c3-crooked-swing",
+  "bank": "C",
+  "name": "Crooked swing",
+  "status": "approved 2026-12-23",
+  "groove_reference": {
+    "tempo": 98.0,
+    "swing": 0.65,
+    "velocity_jitter": 0.08
+  },
+  "render": {
+    "sample_rate": 48000,
+    "bit_depth": 24,
+    "channels": 1,
+    "peak_dbfs": -1.0
+  },
+  "pads": [
+    {
+      "pad": "kick",
+      "recipe": "kick.json",
+      "level_db": -2.0,
+      "choke_group": null
+    },
+    {
+      "pad": "tom-floor",
+      "recipe": "bass-808.json",
+      "level_db": -4.0,
+      "choke_group": "bass"
+    },
+    {
+      "pad": "snare",
+      "recipe": "snare.json",
+      "level_db": -5.0,
+      "choke_group": null
+    },
+    {
+      "pad": "shaker",
+      "recipe": "brush.json",
+      "level_db": -14.0,
+      "choke_group": null
+    },
+    {
+      "pad": "rim",
+      "recipe": "stick.json",
+      "level_db": -10.0,
+      "choke_group": null
+    },
+    {
+      "pad": "hat-pedal",
+      "recipe": "hat-pedal.json",
+      "level_db": -13.0,
+      "choke_group": "hats"
+    },
+    {
+      "pad": "ride",
+      "recipe": "ride.json",
+      "level_db": -11.5,
+      "choke_group": null
+    },
+    {
+      "pad": "tom-1",
+      "recipe": "piano.json",
+      "level_db": -11.0,
+      "choke_group": null
+    },
+    {
+      "pad": "perc",
+      "recipe": "wah.json",
+      "level_db": -10.5,
+      "choke_group": null
+    }
+  ]
+}

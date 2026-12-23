@@ -4,7 +4,7 @@
   "id": "a3-analog-box",
   "bank": "A",
   "name": "Cheap analog box",
-  "status": "approved 2026-12-21",
+  "status": "retired 2026-12-23, replaced by a3-grey-cathedral; stays in the app until that kit is ported",
   "render": {
     "sample_rate": 48000,
     "bit_depth": 24,

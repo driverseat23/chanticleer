@@ -1,0 +1,62 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "a3-grey-cathedral/tom-1",
+  "name": "Tom 1",
+  "pad": "tom-1",
+  "model": "drum_head",
+  "seed": 133,
+  "params": {
+    "head_seed": 133,
+    "f0_hz": 158.0,
+    "glide": 0.27,
+    "glide_ms": 62.0,
+    "fade_db_s": 42.0,
+    "ratios": [
+      1.0,
+      1.52,
+      2.05,
+      2.62
+    ],
+    "gains_db": [
+      0,
+      -9,
+      -13,
+      -17
+    ],
+    "overtone_fade": 2.6,
+    "skin_modes": 90,
+    "skin_db": -15.0,
+    "skin_top_hz": 5200.0,
+    "skin_fade_db_s": [
+      70,
+      240
+    ],
+    "stick_level": 0.42,
+    "stick_ms": 2.2,
+    "stick_hz": [
+      1100.0,
+      9000.0
+    ],
+    "length_ms": 2800
+  },
+  "chain": [
+    {
+      "stage": "gated_hall",
+      "gate_mix": 0.5,
+      "gate_ms": 400.0,
+      "hall_mix": 0.15,
+      "hall_s": 2.6,
+      "crush": 0.5,
+      "drive": 1.7,
+      "lp_hz": 8500.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.25,
+      "decay_pct": 5.0
+    }
+  }
+}

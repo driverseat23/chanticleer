@@ -1,0 +1,43 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c4-moon-haze/snare",
+  "name": "Snare",
+  "pad": "snare",
+  "model": "burst_snare",
+  "seed": 3403,
+  "params": {
+    "tone_hz": 178.0,
+    "tone_ms": 65.0,
+    "tone_level": 0.9,
+    "burst_gaps_ms": [
+      0.0,
+      13.0
+    ],
+    "burst_ms": 9.0,
+    "noise_ms": 120.0,
+    "band_hz": [
+      700.0,
+      7000.0
+    ],
+    "drive": 1.6,
+    "length_ms": 1300
+  },
+  "chain": [
+    {
+      "stage": "haze",
+      "chorus_mix": 0.25,
+      "chorus_hz": 0.9,
+      "verb_mix": 0.42,
+      "verb_ms": 260.0,
+      "lp_hz": 7500.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}

@@ -56,11 +56,11 @@ Folder names: `bank-<letter>/<kit id>/`. File names are lowercase with hyphens.
 | `pinged_resonator_rim` | A3 rim | Two pulse-driven resonators, hard drive, short gate, stick noise; analog output stage built in |
 | `modal_kick`, `modal_snare` | B1 kick and snare | Circular-membrane vibration modes, beater or stick impact; snare adds wires that follow the drum's motion |
 | `modal_hat` | B1 hats | Inharmonic metal partials plus noise |
-| `punch_kick` | C1 and C2 kick | Fast falling sine plus a click, saturated |
-| `sub_808` | C1 and C2 808 bass | Long tuned sine with a pitch punch; saturation adds the overtones small speakers need |
-| `burst_snare` | C1 snare | Drum tone plus clap-like noise bursts and a noise tail |
-| `finger_snap` | C1 and C2 snap | Two tiny noise bursts through three resonances |
-| `fm_hat` | C1 and C2 hats | Inharmonic frequency modulation plus noise |
+| `punch_kick` | C1, C2 and C4 kick | Fast falling sine plus a click, saturated |
+| `sub_808` | C1 to C4 808 bass | Long tuned sine with a pitch punch; saturation adds the overtones small speakers need |
+| `burst_snare` | C1 and C4 snare | Drum tone plus clap-like noise bursts and a noise tail |
+| `finger_snap` | C1, C2 and C4 snap | Two tiny noise bursts through three resonances |
+| `fm_hat` | C1 and C2 hats, C4 closed hat | Inharmonic frequency modulation plus noise |
 | `music_box` | C1 toy bell | Three bar-like partials with a plectrum tick |
 | `mouth_pop` | C1 pop | Fast rising sine with a little breath |
 | `rubber_squeak` | C1 squeak | Buzzing reed that bends up and down, through two formants |
@@ -68,8 +68,22 @@ Folder names: `bank-<letter>/<kit id>/`. File names are lowercase with hyphens.
 | `bead_shaker` | C2 shaker | Many tiny random clicks that swell and fade |
 | `nylon_string` | C2 string | Two muted plucked strings slightly apart in pitch, through guitar-body resonances |
 | `wood_knock` | C2 knock | Four short wooden modes with a soft tap |
+| `jazz_kick`, `jazz_snare` | C3 kick and snare | The B1 modal drums, with per-hit drift in tuning and decay |
+| `brush_sweep` | C3 brush | Noise that swells and fades like wires sliding on a drum head |
+| `stick_click` | C3 stick | Four short wooden modes with a bright tap |
+| `bronze_cymbal` | C3 ride and pedal hat, new A3 hats and ride | Hundreds of ringing modes with frequency-dependent decay, stick tick, splash and wash |
+| `upright_piano` | C3 piano | Three stiff strings per note, felt hammer, soundboard thump, two-stage decay and damper |
+| `muted_trumpet` | C3 trumpet | Lip pulses that sharpen with loudness, through a mute with a hand opening and closing |
+| `bronze_hat` | C4 open hat | `bronze_cymbal` plus the sizzle of two cymbals touching |
+| `glass_bell` | C4 bell | Two-sine frequency modulation with a soft octave below and tremolo |
+| `water_drop` | C4 drop | Sine that dips and flicks up, with fading echoes |
+| `reverse_swell` | C4 swell | Noise and a note that rush in and stop |
+| `drum_head` | New A3 kick and toms | A struck skin: strong tones that sink to pitch, dozens of short skin modes, stick click |
+| `wired_snare` | New A3 snare | `drum_head` plus steel wires that start late, hold, then settle |
+| `bronze_crash` | New A3 crash | Hundreds of ringing modes whose shimmer blooms after the hit |
+| `wind_chimes` | New A3 chimes | Random knocks on small metal tubes, each a pair of nearly equal tones |
 
-The Bank C models exist in the Python reference only; the C++ Kit Factory skips them
+The Bank C and new A3 (`a3-grey-cathedral`) models exist in the Python reference only; the C++ Kit Factory skips them
 until they are ported (v0.4).
 
 ## Chain stages (v1)
@@ -82,6 +96,10 @@ until they are ported (v0.4).
 | `sampler` | `rate_hz`, `bits`, `out_lp_hz`, `slow_factor` (above 1 slows down and lowers the pitch) |
 | `toy` | `rate_hz`, `bits`, `wobble_pct`, `wobble_hz` (cheap-toy playback: pitch wobble, then low resolution) |
 | `warm_tape` | `drive`, `lp_hz` (saturation, then a gentle treble cut) |
+| `chop` | `drive`, `rate_hz`, `bits`, `gate_ms`, `lp_hz` (saturation, old-sampler resolution, end cut short) |
+| `old_record` | `room_mix`, `room_ms`, `drive`, `lp_hz` (small room, gentle saturation, softened treble) |
+| `gated_hall` | `gate_mix`, `gate_ms`, `hall_mix`, `hall_s`, `crush`, `drive`, `lp_hz` (parallel compression, a reverb burst that cuts off, a long dark hall) |
+| `haze` | `chorus_mix`, `chorus_hz`, `verb_mix`, `verb_ms`, `lp_hz` (slow chorus, then a small dark reverb) |
 
 ## Rendering and determinism
 
