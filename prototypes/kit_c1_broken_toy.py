@@ -195,21 +195,33 @@ def toy_stage(x, s, rng):
     return lowpass(np.round(held * q) / q, min(s["rate_hz"] * 0.6, 14000), 4)
 
 
-def render(name, round_robin=0, semitones=0.0):
-    """One hit. Round robin 0 is the exact recipe; the others drift a little."""
-    p = RECIPE[name]
-    rng = np.random.default_rng(p["seed"] + 1000 * round_robin)
-    tune = dec = 1.0
-    if round_robin:
-        tune += rng.normal(0, RECIPE["drift"]["tune_pct"] / 100)
-        dec += rng.normal(0, RECIPE["drift"]["decay_pct"] / 100)
-    n = int(SR * p["length_ms"] / 1000)
-    x = MODELS[name](p, n, tune * 2 ** (semitones / 12), dec, rng)
-    if name in RECIPE["toy_stage"]:
-        x = toy_stage(x, RECIPE["toy_stage"][name], rng)
+def finish(x):
     fade = int(0.01 * SR)
     x[-fade:] *= np.linspace(1, 0, fade)
     return unit(x) * 10 ** (-1 / 20)
+
+
+def render_hit(model, params, seed, drift, stages=(), round_robin=0, semitones=0.0):
+    """One hit. Round robin 0 is the exact recipe; the others drift a little.
+
+    stages: (function, settings) pairs applied after the model, in order.
+    """
+    rng = np.random.default_rng(seed + 1000 * round_robin)
+    tune = dec = 1.0
+    if round_robin:
+        tune += rng.normal(0, drift["tune_pct"] / 100)
+        dec += rng.normal(0, drift["decay_pct"] / 100)
+    n = int(SR * params["length_ms"] / 1000)
+    x = model(params, n, tune * 2 ** (semitones / 12), dec, rng)
+    for stage, settings in stages:
+        x = stage(x, settings, rng)
+    return finish(x)
+
+
+def render(name, round_robin=0, semitones=0.0):
+    toy = RECIPE["toy_stage"].get(name)
+    return render_hit(MODELS[name], RECIPE[name], RECIPE[name]["seed"], RECIPE["drift"],
+                      [(toy_stage, toy)] if toy else [], round_robin, semitones)
 
 
 # An original 8-bar groove in G minor (not taken from any song).
@@ -238,8 +250,9 @@ def groove_bars():
     return [a, b, c, b, a, b, c, stop]
 
 
-def play(bars, skip=()):
-    g = RECIPE["groove"]
+def play(bars, skip=(), recipe=RECIPE, render_fn=render):
+    """Mix a groove. skip: sounds to leave out (hats count as one: "hats")."""
+    g = recipe["groove"]
     rng = np.random.default_rng(g["seed"])
     step = 60 / g["tempo"] / 4
     total = int(SR * (len(bars) * 16 * step + 1.2))
@@ -251,8 +264,8 @@ def play(bars, skip=()):
         t = pos * step
         if pos % 2 == 1:
             t += (g["swing"] - 0.5) * 2 * step
-        gain = vel * (1 + rng.normal(0, g["velocity_jitter"])) * 10 ** (RECIPE["levels_db"][name] / 20)
-        x = render(name, int(rng.integers(0, 4)), semi) * gain
+        gain = vel * (1 + rng.normal(0, g["velocity_jitter"])) * 10 ** (recipe["levels_db"][name] / 20)
+        x = render_fn(name, int(rng.integers(0, 4)), semi) * gain
         i = int(SR * t)
         # Choke groups: one 808 note at a time, closed hat cuts open hat
         group = "hats" if name.startswith("hat") else name
@@ -270,12 +283,12 @@ def play(bars, skip=()):
     return np.tanh(1.1 * mix)
 
 
-def line_up(gap_s=0.45):
+def line_up(names=tuple(MODELS), render_fn=render, gap_s=0.45):
     """Every sound on its own, twice, in kit order."""
     parts = []
-    for name in MODELS:
+    for name in names:
         for k in range(2):
-            parts += [render(name, k), np.zeros(int(gap_s * SR))]
+            parts += [render_fn(name, k), np.zeros(int(gap_s * SR))]
         parts.append(np.zeros(int(0.4 * SR)))
     return np.concatenate(parts)
 

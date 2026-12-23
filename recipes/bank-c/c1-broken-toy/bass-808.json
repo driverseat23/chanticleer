@@ -1,0 +1,28 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c1-broken-toy/tom-floor",
+  "name": "808 bass",
+  "pad": "tom-floor",
+  "model": "sub_808",
+  "seed": 3102,
+  "params": {
+    "f0_hz": 49.0,
+    "punch": 1.6,
+    "punch_ms": 14.0,
+    "hold_ms": 160.0,
+    "decay_ms": 330.0,
+    "drive": 4.5,
+    "asymmetry": 0.3,
+    "out_lp_hz": 2600.0,
+    "length_ms": 1900
+  },
+  "chain": [],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.6,
+      "decay_pct": 5.0
+    }
+  }
+}

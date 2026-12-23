@@ -20,6 +20,7 @@ sys.path.insert(0, str(HERE))
 import kit_a3_analog_box as a3v1  # noqa: E402
 import kit_a3_v2 as a3v2  # noqa: E402
 import kit_b1_dusty_break as b1  # noqa: E402
+import kit_c1_broken_toy as c1  # noqa: E402
 
 SR = a3v1.SR
 
@@ -73,11 +74,26 @@ def render_modal(r, k):
     return b1.finish(x)
 
 
+C1_MODELS = {
+    "punch_kick": c1.kick, "sub_808": c1.bass_808, "burst_snare": c1.snare,
+    "finger_snap": c1.snap, "fm_hat": c1.hat, "music_box": c1.toy_bell,
+    "mouth_pop": c1.pop, "rubber_squeak": c1.squeak,
+}
+C1_STAGES = {"toy": c1.toy_stage}
+
+
+def render_c1(r, k):
+    stages = [(C1_STAGES[s["stage"]], s) for s in r["chain"]]
+    return c1.render_hit(C1_MODELS[r["model"]], r["params"], r["seed"],
+                         r["variations"]["drift"], stages, k)
+
+
 RENDERERS = {
     "analog_snare": render_analog_v1, "analog_hat": render_analog_v1,
     "analog_kick": render_analog_v1, "analog_rim": render_analog_v1,
     "pinged_resonator_kick": render_pinged, "pinged_resonator_rim": render_pinged,
     "modal_kick": render_modal, "modal_snare": render_modal, "modal_hat": render_modal,
+    **{model: render_c1 for model in C1_MODELS},
 }
 
 

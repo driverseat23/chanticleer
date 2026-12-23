@@ -1,0 +1,75 @@
+{
+  "format": "chanticleer-kit",
+  "version": 1,
+  "id": "c1-broken-toy",
+  "bank": "C",
+  "name": "Broken toy",
+  "status": "approved 2026-12-23",
+  "groove_reference": {
+    "tempo": 136.0,
+    "swing": 0.55,
+    "velocity_jitter": 0.05
+  },
+  "render": {
+    "sample_rate": 48000,
+    "bit_depth": 24,
+    "channels": 1,
+    "peak_dbfs": -1.0
+  },
+  "pads": [
+    {
+      "pad": "kick",
+      "recipe": "kick.json",
+      "level_db": -1.0,
+      "choke_group": null
+    },
+    {
+      "pad": "tom-floor",
+      "recipe": "bass-808.json",
+      "level_db": -3.5,
+      "choke_group": "bass"
+    },
+    {
+      "pad": "snare",
+      "recipe": "snare.json",
+      "level_db": -4.0,
+      "choke_group": null
+    },
+    {
+      "pad": "rim",
+      "recipe": "snap.json",
+      "level_db": -9.0,
+      "choke_group": null
+    },
+    {
+      "pad": "hat-closed",
+      "recipe": "hat-closed.json",
+      "level_db": -15.0,
+      "choke_group": "hats"
+    },
+    {
+      "pad": "hat-open",
+      "recipe": "hat-open.json",
+      "level_db": -16.0,
+      "choke_group": "hats"
+    },
+    {
+      "pad": "tom-1",
+      "recipe": "toy-bell.json",
+      "level_db": -13.0,
+      "choke_group": null
+    },
+    {
+      "pad": "tom-2",
+      "recipe": "pop.json",
+      "level_db": -11.0,
+      "choke_group": null
+    },
+    {
+      "pad": "perc",
+      "recipe": "squeak.json",
+      "level_db": -16.0,
+      "choke_group": null
+    }
+  ]
+}

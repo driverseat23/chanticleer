@@ -1,0 +1,33 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c1-broken-toy/tom-2",
+  "name": "Mouth pop",
+  "pad": "tom-2",
+  "model": "mouth_pop",
+  "seed": 3108,
+  "params": {
+    "start_hz": 320.0,
+    "end_hz": 1250.0,
+    "rise_ms": 34.0,
+    "decay_ms": 26.0,
+    "breath_level": 0.12,
+    "length_ms": 220
+  },
+  "chain": [
+    {
+      "stage": "toy",
+      "rate_hz": 16000,
+      "bits": 8,
+      "wobble_pct": 0.0,
+      "wobble_hz": 0.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.6,
+      "decay_pct": 5.0
+    }
+  }
+}

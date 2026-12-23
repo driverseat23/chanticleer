@@ -56,6 +56,17 @@ Folder names: `bank-<letter>/<kit id>/`. File names are lowercase with hyphens.
 | `pinged_resonator_rim` | A3 rim | Two pulse-driven resonators, hard drive, short gate, stick noise; analog output stage built in |
 | `modal_kick`, `modal_snare` | B1 kick and snare | Circular-membrane vibration modes, beater or stick impact; snare adds wires that follow the drum's motion |
 | `modal_hat` | B1 hats | Inharmonic metal partials plus noise |
+| `punch_kick` | C1 kick | Fast falling sine plus a click, saturated |
+| `sub_808` | C1 808 bass | Long tuned sine with a pitch punch; saturation adds the overtones small speakers need |
+| `burst_snare` | C1 snare | Drum tone plus clap-like noise bursts and a noise tail |
+| `finger_snap` | C1 snap | Two tiny noise bursts through three resonances |
+| `fm_hat` | C1 hats | Inharmonic frequency modulation plus noise |
+| `music_box` | C1 toy bell | Three bar-like partials with a plectrum tick |
+| `mouth_pop` | C1 pop | Fast rising sine with a little breath |
+| `rubber_squeak` | C1 squeak | Buzzing reed that bends up and down, through two formants |
+
+The C1 models exist in the Python reference only; the C++ Kit Factory skips them
+until they are ported (v0.4).
 
 ## Chain stages (v1)
 
@@ -65,6 +76,7 @@ Folder names: `bank-<letter>/<kit id>/`. File names are lowercase with hyphens.
 | `tape` | `drive` |
 | `vinyl` | `wow_hz`, `wow_pct`, `flutter_hz`, `flutter_pct`, `crackle_per_s`, `pops_per_s`, `hiss_db`, `wear_lp_hz`, `crackle_scale` |
 | `sampler` | `rate_hz`, `bits`, `out_lp_hz`, `slow_factor` (above 1 slows down and lowers the pitch) |
+| `toy` | `rate_hz`, `bits`, `wobble_pct`, `wobble_hz` (cheap-toy playback: pitch wobble, then low resolution) |
 
 ## Rendering and determinism
 
