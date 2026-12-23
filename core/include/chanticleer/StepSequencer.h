@@ -21,6 +21,15 @@ struct Step
     bool isOn() const noexcept { return velocity > 0.0f; }
 };
 
+// A plain copy of a pattern, for undo.
+struct PatternData
+{
+    std::array<std::array<std::uint8_t, 64>, 16> cells {}; // [pad][step], as in StepPattern
+    int length = 16;
+
+    bool operator== (const PatternData&) const = default;
+};
+
 class StepPattern
 {
 public:
@@ -34,6 +43,9 @@ public:
 
     int getLength() const noexcept { return length.load (std::memory_order_relaxed); }
     void setLength (int steps) noexcept; // 1 to 64
+
+    PatternData getData() const noexcept;
+    void setData (const PatternData& data) noexcept;
 
 private:
     // Bits 0-6: velocity 0-127 (0 = off). Bit 7: accent.

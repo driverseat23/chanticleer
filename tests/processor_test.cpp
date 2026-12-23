@@ -292,6 +292,82 @@ int main()
         editor.reset();
     }
 
+    // Undo and redo (S8): the window's keys bring back a cleared beat, and a new song starts over.
+    {
+        juce::ScopedJuceInitialiser_GUI gui;
+        ChanticleerProcessor processor;
+        std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
+
+        auto findButton = [&editor] (const juce::String& text) -> juce::TextButton*
+        {
+            for (auto* child : editor->getChildren())
+                if (auto* button = dynamic_cast<juce::TextButton*> (child); button != nullptr && button->getButtonText() == text)
+                    return button;
+            return nullptr;
+        };
+        auto* undo = findButton ("Undo");
+        auto* redo = findButton ("Redo");
+        auto* clear = findButton ("Clear");
+        check (undo != nullptr && redo != nullptr && clear != nullptr, "the window has Undo, Redo and Clear");
+        if (undo != nullptr && redo != nullptr && clear != nullptr)
+        {
+            check (! undo->isEnabled() && ! redo->isEnabled(), "a fresh song has nothing to undo");
+            check (undo->getWidth() >= 80 && ! undo->getBounds().intersects (clear->getBounds()), "Undo has its own place");
+
+            auto kickOn = [&processor] (int pattern) { return processor.getPattern (pattern).get (12, 0).isOn(); };
+            processor.getPattern (0).set (12, 0, { 1.0f, true });
+            processor.commitEdit();
+            clear->onClick();
+            check (! kickOn (0), "Clear empties the pattern");
+            undo->onClick();
+            check (kickOn (0) && processor.getPattern (0).get (12, 0).accent, "Undo brings the cleared beat back");
+            check (undo->isEnabled() && redo->isEnabled(), "then both keys are lit");
+            redo->onClick();
+            check (! kickOn (0), "Redo clears it again");
+            undo->onClick();
+
+            // Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z (the key also plays the kick, without Ctrl).
+            const auto ctrl = juce::ModifierKeys::ctrlModifier;
+            auto press = [&editor] (int letter, int modifiers)
+            {
+                editor->keyPressed (juce::KeyPress (letter, modifiers, 0));
+                editor->keyStateChanged (false); // the key comes up
+            };
+            press ('Z', ctrl);
+            check (! kickOn (0) && ! processor.canUndo(), "Ctrl+Z undoes");
+            press ('Y', ctrl);
+            check (kickOn (0), "Ctrl+Y redoes");
+            press ('Z', ctrl);
+            press ('Z', ctrl | juce::ModifierKeys::shiftModifier);
+            check (kickOn (0), "Ctrl+Shift+Z redoes too");
+
+            // An undo in another section shows that section; while playing, the music does not switch.
+            processor.queueSection (2);
+            processor.getPattern (2).set (12, 0, { 1.0f, false });
+            processor.commitEdit();
+            processor.queueSection (1);
+            processor.setPlaying (true);
+            undo->onClick();
+            check (! kickOn (2) && processor.getShownPattern() == 2 && processor.getQueuedSection() == 1,
+                   "undo while playing shows the section, without switching the music");
+            processor.queueSection (1);
+            processor.setPlaying (false);
+            redo->onClick();
+            check (kickOn (2) && processor.getShownPattern() == 2 && processor.getQueuedSection() == 2, "undo while stopped goes to the section");
+
+            processor.setTempo (150.0);
+            processor.commitEdit (ChanticleerProcessor::EditKind::tempo);
+            undo->onClick();
+            check (processor.getTempo() == 120.0 && kickOn (2), "a tempo change is undone on its own");
+
+            const auto song = processor.getSong();
+            processor.newSong();
+            check (! processor.canUndo() && ! processor.canRedo(), "a new song starts a new history");
+            check (processor.setSong (song).wasOk() && ! processor.canUndo(), "so does an opened song");
+        }
+        editor.reset();
+    }
+
     if (failures == 0)
         std::printf ("All processor tests passed.\n");
 

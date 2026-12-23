@@ -42,6 +42,8 @@ private:
     void toggleFullScreen();
     void pressFill (bool down);
     void tapTempo();
+    void undoOrRedo (bool redo);
+    void updateUndoKeys();
     juce::String shownPatternName() const;
 
     // Songs (S9): NEW, OPEN and SAVE, in the standalone app.
@@ -79,7 +81,7 @@ private:
     chanticleer::TapTempo tapTempoCounter;
 
     // Steps
-    juce::TextButton swingDown, swingUp, clearButton;
+    juce::TextButton swingDown, swingUp, clearButton, undoButton, redoButton;
     juce::Label swingValue;
     std::unique_ptr<StepGrid> stepGrid;
 

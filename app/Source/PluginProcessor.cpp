@@ -24,6 +24,7 @@ ChanticleerProcessor::ChanticleerProcessor()
 
     // A fresh start is a new song with nothing to save yet.
     savedSongText = songText();
+    resetHistory();
 }
 
 int ChanticleerProcessor::midiNoteForPad (const std::string& padName)
@@ -319,6 +320,7 @@ juce::Result ChanticleerProcessor::setSong (const juce::var& song)
     }
     setTempo (song.hasProperty ("tempo") ? static_cast<double> (song["tempo"]) : 120.0);
     setSwing (song.hasProperty ("swing") ? static_cast<double> (song["swing"]) : 0.5);
+    resetHistory();
     return juce::Result::ok();
 }
 
@@ -367,6 +369,7 @@ void ChanticleerProcessor::newSong()
     setTempo (120.0);
     setSwing (0.5);
     queueSection (0);
+    resetHistory();
 
     const juce::ScopedLock sl (songLock);
     songFile = juce::File();
@@ -393,6 +396,83 @@ bool ChanticleerProcessor::hasUnsavedChanges() const
     return now != savedSongText;
 }
 
+//==============================================================================
+// Undo and redo (S8)
+chanticleer::SongState ChanticleerProcessor::getEditState() const
+{
+    chanticleer::SongState state;
+    for (size_t p = 0; p < bank.patterns.size(); ++p)
+        state.patterns[p] = bank.patterns[p].getData();
+    state.tempo = tempo.load();
+    state.swing = swing.load();
+    return state;
+}
+
+void ChanticleerProcessor::applyEditState (const chanticleer::SongState& state)
+{
+    // Show the pattern that changes, so an undo never happens out of sight. While
+    // playing it only shows: the section that is playing does not switch.
+    int changed = -1;
+    for (int p = 0; p <= chanticleer::PatternBank::fill; ++p)
+        if (bank.patterns[static_cast<size_t> (p)].getData() != state.patterns[static_cast<size_t> (p)]
+            && (changed < 0 || p == getShownPattern()))
+            changed = p;
+
+    for (size_t p = 0; p < bank.patterns.size(); ++p)
+        bank.patterns[p].setData (state.patterns[p]);
+    setTempo (state.tempo);
+    setSwing (state.swing);
+
+    if (changed >= 0 && changed != getShownPattern())
+    {
+        if (isPlaying() || changed == chanticleer::PatternBank::fill)
+            showPattern (changed);
+        else
+            queueSection (changed);
+    }
+}
+
+void ChanticleerProcessor::resetHistory()
+{
+    const juce::ScopedLock sl (historyLock);
+    history.reset (getEditState());
+}
+
+void ChanticleerProcessor::commitEdit (EditKind kind)
+{
+    const juce::ScopedLock sl (historyLock);
+    history.commit (getEditState(), kind, juce::Time::getMillisecondCounterHiRes() / 1000.0);
+}
+
+bool ChanticleerProcessor::canUndo() const
+{
+    const juce::ScopedLock sl (historyLock);
+    return history.canUndo();
+}
+
+bool ChanticleerProcessor::canRedo() const
+{
+    const juce::ScopedLock sl (historyLock);
+    return history.canRedo();
+}
+
+void ChanticleerProcessor::undo()
+{
+    const juce::ScopedLock sl (historyLock);
+    commitEdit(); // an edit still under a finger counts too
+    if (history.canUndo())
+        applyEditState (history.undo());
+}
+
+void ChanticleerProcessor::redo()
+{
+    const juce::ScopedLock sl (historyLock);
+    commitEdit();
+    if (history.canRedo())
+        applyEditState (history.redo());
+}
+
+//==============================================================================
 void ChanticleerProcessor::getStateInformation (juce::MemoryBlock& dest)
 {
     auto state = getSong();

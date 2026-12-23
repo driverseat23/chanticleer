@@ -51,3 +51,10 @@ add_test(NAME effects COMMAND chanticleer_effects_tests)
 
 add_test(NAME click_timing COMMAND chanticleer_core_tests)
 add_test(NAME processor COMMAND chanticleer_processor_tests)
+
+add_executable(chanticleer_history_tests edit_history_test.cpp)
+target_link_libraries(chanticleer_history_tests PRIVATE chanticleer_core)
+if(MSVC)
+    target_compile_options(chanticleer_history_tests PRIVATE /W4 /permissive-)
+endif()
+add_test(NAME undo_redo COMMAND chanticleer_history_tests)

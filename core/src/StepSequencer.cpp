@@ -40,6 +40,25 @@ void StepPattern::setLength (int steps) noexcept
     length.store (std::clamp (steps, 1, maxSteps), std::memory_order_relaxed);
 }
 
+PatternData StepPattern::getData() const noexcept
+{
+    PatternData data;
+    static_assert (sizeof (data.cells) == static_cast<size_t> (numPads * maxSteps));
+    for (size_t pad = 0; pad < cells.size(); ++pad)
+        for (size_t s = 0; s < cells[pad].size(); ++s)
+            data.cells[pad][s] = cells[pad][s].load (std::memory_order_relaxed);
+    data.length = getLength();
+    return data;
+}
+
+void StepPattern::setData (const PatternData& data) noexcept
+{
+    for (size_t pad = 0; pad < cells.size(); ++pad)
+        for (size_t s = 0; s < cells[pad].size(); ++s)
+            cells[pad][s].store (data.cells[pad][s], std::memory_order_relaxed);
+    setLength (data.length);
+}
+
 //==============================================================================
 void StepSequencer::prepare (double newSampleRate) noexcept
 {

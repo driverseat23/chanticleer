@@ -5,6 +5,7 @@
 #include "chanticleer/ClickGenerator.h"
 #include "chanticleer/DrumKit.h"
 #include "chanticleer/DrumVoices.h"
+#include "chanticleer/EditHistory.h"
 #include "chanticleer/PadLayout.h"
 #include "chanticleer/PlayEffects.h"
 #include "chanticleer/SafetyLimiter.h"
@@ -59,6 +60,16 @@ public:
     juce::File getSongFile() const;                    // none until saved or opened
     juce::String getSongName() const;
     bool hasUnsavedChanges() const;
+
+    // Undo and redo (S8), for steps, tempo and swing. Message thread. Call commitEdit
+    // once an edit is finished (the finger lifts); an edit nobody committed is picked
+    // up by the next commit or undo. A new, opened or restored song starts over.
+    using EditKind = chanticleer::EditHistory::Kind;
+    void commitEdit (EditKind kind = EditKind::steps);
+    bool canUndo() const;
+    bool canRedo() const;
+    void undo();
+    void redo();
 
     // Where named songs live: "Chanticleer data\Songs" next to the .exe. Set by the
     // standalone app only; a plugin's songs live in the DAW's project instead.
@@ -146,6 +157,12 @@ private:
     int kitPadForSlot[chanticleer::StepPattern::numPads];
 
     juce::String songText() const; // the song as JSON, to spot unsaved changes
+
+    chanticleer::SongState getEditState() const;
+    void applyEditState (const chanticleer::SongState& state);
+    void resetHistory();
+    mutable juce::CriticalSection historyLock; // a DAW may restore a state from another thread (never the audio thread)
+    chanticleer::EditHistory history;
 
     mutable juce::CriticalSection songLock; // guards the three below (never the audio thread)
     juce::File songFile;

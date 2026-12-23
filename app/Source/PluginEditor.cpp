@@ -365,6 +365,8 @@ public:
                 pattern.set (press.row, press.step, {});
             repaint();
         }
+        if (press.pattern != nullptr)
+            processor.commitEdit();
         press = {};
     }
 
@@ -635,8 +637,8 @@ ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
 
     // Transport (L3): play and stop, tempo, metronome, full screen.
     key (playButton, "Play", [this] { processor.setPlaying (! processor.isPlaying()); updateTransport(); });
-    key (tempoDown, "-", [this] { processor.setTempo (std::ceil (processor.getTempo()) - 1.0); updateTransport(); });
-    key (tempoUp, "+", [this] { processor.setTempo (std::floor (processor.getTempo()) + 1.0); updateTransport(); });
+    key (tempoDown, "-", [this] { processor.setTempo (std::ceil (processor.getTempo()) - 1.0); processor.commitEdit (ChanticleerProcessor::EditKind::tempo); updateTransport(); });
+    key (tempoUp, "+", [this] { processor.setTempo (std::floor (processor.getTempo()) + 1.0); processor.commitEdit (ChanticleerProcessor::EditKind::tempo); updateTransport(); });
     tempoDown.setRepeatSpeed (400, 80); // hold to keep changing
     tempoUp.setRepeatSpeed (400, 80);
     key (clickButton, "Metronome", [this] { processor.setClickRunning (! processor.isClickRunning()); updateTransport(); });
@@ -680,8 +682,8 @@ ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
         };
         addAndMakeVisible (l);
     };
-    typeable (tempoValue, [this] (double v) { processor.setTempo (v); });
-    typeable (swingValue, [this] (double v) { processor.setSwing (v / 100.0); });
+    typeable (tempoValue, [this] (double v) { processor.setTempo (v); processor.commitEdit (ChanticleerProcessor::EditKind::tempo); });
+    typeable (swingValue, [this] (double v) { processor.setSwing (v / 100.0); processor.commitEdit (ChanticleerProcessor::EditKind::swing); });
     tempoValue.setFont (Theme::lcd (22.0f));
     swingValue.setFont (Theme::lcd (14.0f));
     swingValue.setJustificationType (juce::Justification::centred);
@@ -733,11 +735,13 @@ ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
     tapButton.setTriggeredOnMouseDown (true); // a tap counts when the finger lands
 
     // Steps
-    key (swingDown, "-", [this] { processor.setSwing (processor.getSwing() - 0.01); updateTransport(); });
-    key (swingUp, "+", [this] { processor.setSwing (processor.getSwing() + 0.01); updateTransport(); });
+    key (swingDown, "-", [this] { processor.setSwing (processor.getSwing() - 0.01); processor.commitEdit (ChanticleerProcessor::EditKind::swing); updateTransport(); });
+    key (swingUp, "+", [this] { processor.setSwing (processor.getSwing() + 0.01); processor.commitEdit (ChanticleerProcessor::EditKind::swing); updateTransport(); });
     swingDown.setRepeatSpeed (400, 80);
     swingUp.setRepeatSpeed (400, 80);
-    key (clearButton, "Clear", [this] { processor.getPattern().clear(); stepGrid->repaint(); });
+    key (clearButton, "Clear", [this] { processor.getPattern().clear(); processor.commitEdit(); stepGrid->repaint(); });
+    key (undoButton, "Undo", [this] { undoOrRedo (false); });
+    key (redoButton, "Redo", [this] { undoOrRedo (true); });
     stepGrid = std::make_unique<StepGrid> (processor, theme);
     addAndMakeVisible (*stepGrid);
 
@@ -766,6 +770,7 @@ ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
     theme.setAppearance (static_cast<Theme::Appearance> (processor.getAppearance()));
     updateTransport();
     updateSections();
+    updateUndoKeys();
 
     setWantsKeyboardFocus (true);
     setResizable (true, true);
@@ -881,8 +886,28 @@ void ChanticleerEditor::tapTempo()
     if (bpm > 0.0)
     {
         processor.setTempo (std::round (bpm * 10.0) / 10.0);
+        processor.commitEdit (ChanticleerProcessor::EditKind::tempo);
         updateTransport();
     }
+}
+
+void ChanticleerEditor::undoOrRedo (bool redo)
+{
+    if (redo)
+        processor.redo();
+    else
+        processor.undo();
+    updateTransport();
+    updateSections();
+    updateUndoKeys();
+    repaint (stepsPanel);
+}
+
+// The keys are dimmed while there is nothing to undo or redo.
+void ChanticleerEditor::updateUndoKeys()
+{
+    undoButton.setEnabled (processor.canUndo());
+    redoButton.setEnabled (processor.canRedo());
 }
 
 juce::String ChanticleerEditor::shownPatternName() const
@@ -899,6 +924,7 @@ void ChanticleerEditor::timerCallback()
         blink = ! blink;
     }
     updateSections();
+    updateUndoKeys();
 
     // A DAW restored a saved state while the window was open: show it.
     if (const int restores = processor.getStateRestores(); restores != seenRestores)
@@ -967,6 +993,19 @@ bool ChanticleerEditor::keyPressed (const juce::KeyPress& key)
     {
         playButton.triggerClick();
         return true;
+    }
+
+    // Undo and redo (S8). Any other key with Ctrl is not a pad.
+    if (key.getModifiers().isCtrlDown() && ! key.getModifiers().isAltDown())
+    {
+        const auto letter = juce::CharacterFunctions::toUpperCase (static_cast<juce::juce_wchar> (code));
+        if (letter == 'Z' || letter == 'Y')
+        {
+            undoOrRedo (letter == 'Y' || key.getModifiers().isShiftDown());
+            return true;
+        }
+        heldKeys.removeFirstMatchingValue (code);
+        return false;
     }
 
     // By key, not by typed character, so Shift with 1 to 4 still finds those pads.
@@ -1194,6 +1233,10 @@ void ChanticleerEditor::resized()
         swingValue.setBounds (swingLcdBox.reduced (4, 3));
         titleRow.removeFromRight (design::space_1);
         swingDown.setBounds (titleRow.removeFromRight (40));
+        titleRow.removeFromRight (64 + design::space_6); // "SWING"
+        redoButton.setBounds (titleRow.removeFromRight (84));
+        titleRow.removeFromRight (design::space_2);
+        undoButton.setBounds (titleRow.removeFromRight (84));
         stepGrid->setBounds (stepsPanel.reduced (m, 0).withTrimmedTop (keyH + 8).withTrimmedBottom (m - 4));
     }
 }
