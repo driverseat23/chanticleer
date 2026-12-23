@@ -14,6 +14,17 @@ target_compile_definitions(chanticleer_processor_tests PRIVATE
 target_compile_features(chanticleer_processor_tests PRIVATE cxx_std_20)
 target_link_libraries(chanticleer_processor_tests PRIVATE Chanticleer)
 
+# The v0.1 gate's timing and speed test, on the whole app's audio.
+add_executable(chanticleer_timing_gate_tests timing_gate_test.cpp)
+target_include_directories(chanticleer_timing_gate_tests PRIVATE
+    ${PROJECT_SOURCE_DIR}/app/Source
+    $<TARGET_PROPERTY:Chanticleer,INCLUDE_DIRECTORIES>)
+target_compile_definitions(chanticleer_timing_gate_tests PRIVATE
+    $<TARGET_PROPERTY:Chanticleer,COMPILE_DEFINITIONS>)
+target_compile_features(chanticleer_timing_gate_tests PRIVATE cxx_std_20)
+target_link_libraries(chanticleer_timing_gate_tests PRIVATE Chanticleer)
+add_test(NAME timing_gate COMMAND chanticleer_timing_gate_tests)
+
 add_executable(chanticleer_kitfactory_tests kitfactory_test.cpp)
 target_link_libraries(chanticleer_kitfactory_tests PRIVATE chanticleer_kitfactory)
 
