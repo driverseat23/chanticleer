@@ -430,14 +430,15 @@ private:
 
 //==============================================================================
 // The effects pad (L4): one finger adds space (reverb) upward and grit (bit-crush
-// and tape) to the right. Lifting the finger returns to the dry sound.
+// and tape) to the right. Lifting the finger returns to the dry sound, unless
+// LATCH is on: then the effect stays where the finger left it.
 class ChanticleerEditor::EffectsPad final : public juce::Component
 {
 public:
     EffectsPad (ChanticleerProcessor& p, const Theme& t) : processor (p), theme (t)
     {
         setTitle ("Effects pad");
-        setDescription ("Drag up for space, right for grit. Let go for the dry sound.");
+        setDescription ("Drag up for space, right for grit. Let go for the dry sound, or turn on Latch to keep it.");
         keyOnly (*this);
     }
 
@@ -478,13 +479,27 @@ public:
 
     void mouseUp (const juce::MouseEvent&) override
     {
+        if (! latched)
+            release();
+    }
+
+    // LATCH: on keeps the effect where the finger leaves it; off goes back to dry.
+    void setLatched (bool on)
+    {
+        latched = on;
+        if (! on && ! isMouseButtonDown())
+            release();
+    }
+
+private:
+    void release()
+    {
         touch = false;
         processor.getEffects().setSpace (0.0f);
         processor.getEffects().setGrit (0.0f);
         repaint();
     }
 
-private:
     void follow (juce::Point<float> p)
     {
         const auto r = getLocalBounds().toFloat();
@@ -498,7 +513,7 @@ private:
     ChanticleerProcessor& processor;
     const Theme& theme;
     juce::Point<float> position;
-    bool touch = false;
+    bool touch = false, latched = false;
 };
 
 //==============================================================================
@@ -695,6 +710,12 @@ ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
     // Effects pad (L4)
     effectsPad = std::make_unique<EffectsPad> (processor, theme);
     addAndMakeVisible (*effectsPad);
+    key (latchButton, "Latch", [this]
+    {
+        latchButton.setToggleState (! latchButton.getToggleState(), juce::dontSendNotification);
+        effectsPad->setLatched (latchButton.getToggleState());
+    });
+    latchButton.setTitle ("Latch effects");
 
     // Mutes (L5): one instrument key per drum group, on (yolk) when muted.
     for (size_t i = 0; i < muteButtons.size(); ++i)
@@ -1145,7 +1166,13 @@ void ChanticleerEditor::resized()
     mutesPanel = top.removeFromRight (2 * 84 + design::space_2 + 2 * m);
     top.removeFromRight (m);
     effectsPanel = top;
-    effectsPad->setBounds (effectsPanel.reduced (m).withTrimmedTop (panelTitle - m));
+    {
+        auto fxArea = effectsPanel.reduced (m).withTrimmedTop (panelTitle - m);
+        auto side = fxArea.removeFromRight (112);
+        fxArea.removeFromRight (design::space_2);
+        latchButton.setBounds (side.removeFromTop (juce::jmin (keyH + 4, side.getHeight())));
+        effectsPad->setBounds (fxArea);
+    }
     {
         auto col = mutesPanel.reduced (m).withTrimmedTop (panelTitle - m);
         const int gap = design::space_2;

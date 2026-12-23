@@ -73,6 +73,7 @@ private:
     std::array<juce::TextButton, chanticleer::PatternBank::numSections> sectionButtons;
     std::unique_ptr<HoldKey> fillButton;
     std::unique_ptr<EffectsPad> effectsPad;
+    juce::TextButton latchButton;
     std::array<juce::TextButton, chanticleer::numDrumFamilies> muteButtons;
     juce::TextButton tapButton;
     chanticleer::TapTempo tapTempoCounter;
