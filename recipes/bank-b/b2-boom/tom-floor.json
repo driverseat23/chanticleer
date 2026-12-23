@@ -1,0 +1,69 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "b2-boom/tom-floor",
+  "name": "Sub bass",
+  "pad": "tom-floor",
+  "model": "sub_drum",
+  "seed": 2202,
+  "params": {
+    "head_seed": 2202,
+    "f0_hz": 74.0,
+    "glide": 0.3,
+    "glide_ms": 30.0,
+    "fade_db_s": 60.0,
+    "ratios": [
+      1.0,
+      1.52,
+      2.1
+    ],
+    "gains_db": [
+      0,
+      -9,
+      -15
+    ],
+    "overtone_fade": 2.0,
+    "skin_modes": 60,
+    "skin_db": -24.0,
+    "skin_top_hz": 3000.0,
+    "skin_fade_db_s": [
+      110,
+      260
+    ],
+    "stick_level": 0.2,
+    "stick_ms": 3.0,
+    "stick_hz": [
+      500.0,
+      3000.0
+    ],
+    "head_level": 0.5,
+    "sub_hz": 41.2,
+    "sub_glide": 0.35,
+    "sub_glide_ms": 45.0,
+    "sub_hold_ms": 380.0,
+    "sub_ms": 520.0,
+    "sub_drive": 5.5,
+    "sub_lp_hz": 2200.0,
+    "length_ms": 3000
+  },
+  "chain": [
+    {
+      "stage": "dusty_sampler",
+      "room_mix": 0.03,
+      "room_ms": 70.0,
+      "drive": 1.5,
+      "rate_hz": 26040,
+      "bits": 12,
+      "lp_hz": 4500.0,
+      "crackle_per_s": 9.0,
+      "crackle_db": -42.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}

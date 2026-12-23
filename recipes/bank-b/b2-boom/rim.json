@@ -1,0 +1,58 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "b2-boom/rim",
+  "name": "Rim",
+  "pad": "rim",
+  "model": "struck_wood",
+  "seed": 2205,
+  "params": {
+    "wood_seed": 2205,
+    "modes_hz": [
+      395.0,
+      820.0,
+      1490.0,
+      2360.0
+    ],
+    "gains_db": [
+      -7,
+      -1,
+      0,
+      -6
+    ],
+    "decay_ms": [
+      26.0,
+      24.0,
+      17.0,
+      10.0
+    ],
+    "grain_hz": [
+      2600.0,
+      8500.0
+    ],
+    "grain_db": -20.0,
+    "grain_ms": 5.0,
+    "click_level": 0.35,
+    "length_ms": 500
+  },
+  "chain": [
+    {
+      "stage": "dusty_sampler",
+      "room_mix": 0.14,
+      "room_ms": 45.0,
+      "drive": 2.2,
+      "rate_hz": 26040,
+      "bits": 12,
+      "lp_hz": 7500.0,
+      "crackle_per_s": 9.0,
+      "crackle_db": -36.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}

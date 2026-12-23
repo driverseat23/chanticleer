@@ -1,0 +1,69 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "b2-boom/kick",
+  "name": "Kick",
+  "pad": "kick",
+  "model": "sub_drum",
+  "seed": 2201,
+  "params": {
+    "head_seed": 2201,
+    "f0_hz": 58.0,
+    "glide": 0.6,
+    "glide_ms": 20.0,
+    "fade_db_s": 95.0,
+    "ratios": [
+      1.0,
+      1.72,
+      2.55
+    ],
+    "gains_db": [
+      0,
+      -8,
+      -15
+    ],
+    "overtone_fade": 1.6,
+    "skin_modes": 60,
+    "skin_db": -18.0,
+    "skin_top_hz": 3800.0,
+    "skin_fade_db_s": [
+      120,
+      260
+    ],
+    "stick_level": 0.7,
+    "stick_ms": 3.5,
+    "stick_hz": [
+      900.0,
+      4200.0
+    ],
+    "head_level": 1.15,
+    "sub_hz": 46.0,
+    "sub_glide": 0.7,
+    "sub_glide_ms": 28.0,
+    "sub_hold_ms": 90.0,
+    "sub_ms": 230.0,
+    "sub_drive": 3.8,
+    "sub_lp_hz": 2400.0,
+    "length_ms": 1500
+  },
+  "chain": [
+    {
+      "stage": "dusty_sampler",
+      "room_mix": 0.07,
+      "room_ms": 70.0,
+      "drive": 1.7,
+      "rate_hz": 26040,
+      "bits": 12,
+      "lp_hz": 6000.0,
+      "crackle_per_s": 9.0,
+      "crackle_db": -36.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}

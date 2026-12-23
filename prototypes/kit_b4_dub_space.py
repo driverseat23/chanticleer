@@ -37,17 +37,21 @@ HAT = {"model": "bronze_cymbal", "metal_seed": 97, "lo_hz": 400.0, "hi_hz": 1450
 
 RECIPE = {
     "sounds": {
-        "kick": {"model": "sub_drum", "seed": 2401, "head_seed": 2401, "f0_hz": 52.0, "glide": 0.45, "glide_ms": 24.0,
-                 "fade_db_s": 80.0, "ratios": [1.0, 1.7, 2.5], "gains_db": [0, -10, -18], "overtone_fade": 1.8,
-                 "skin_modes": 50, "skin_db": -21.0, "skin_top_hz": 2600.0, "skin_fade_db_s": [130, 280],
-                 "stick_level": 0.45, "stick_ms": 4.0, "stick_hz": [500.0, 2600.0], "head_level": 1.1, "sub_hz": 48.0,
-                 "sub_glide": 0.45, "sub_glide_ms": 24.0, "sub_hold_ms": 60.0, "sub_ms": 170.0, "sub_drive": 3.2,
-                 "sub_lp_hz": 1800.0, "length_ms": 1200, "level_db": -1.5,
-                 "stage": dub(spring_mix=0.03, drive=1.8, lp_hz=5000.0)},
-        "rim": {"model": "struck_wood", "seed": 2402, "wood_seed": 2402, "modes_hz": [410.0, 870.0, 1560.0, 2480.0],
-                "gains_db": [-6, -1, 0, -6], "decay_ms": [30.0, 26.0, 18.0, 11.0], "grain_hz": [2700.0, 9000.0],
-                "grain_db": -20.0, "grain_ms": 5.0, "click_level": 0.35, "length_ms": 3800, "level_db": -5.0,
-                "stage": dub(echo_mix=0.42, spring_mix=0.22)},
+        # Version 2: Matteo found the first kick weak and the first rim not good. The kick now
+        # drops from a firm 125 Hz to 50 Hz and is saturated, so its body is heard, not only felt.
+        "kick": {"model": "sub_drum", "seed": 2411, "head_seed": 2411, "f0_hz": 82.0, "glide": 0.55, "glide_ms": 26.0,
+                 "fade_db_s": 62.0, "ratios": [1.0, 1.6, 2.35, 3.2], "gains_db": [0, -4, -9, -14], "overtone_fade": 1.4,
+                 "skin_modes": 80, "skin_db": -18.0, "skin_top_hz": 3600.0, "skin_fade_db_s": [120, 260],
+                 "stick_level": 0.6, "stick_ms": 3.5, "stick_hz": [900.0, 4200.0], "head_level": 1.25, "sub_hz": 51.0,
+                 "sub_glide": 1.45, "sub_glide_ms": 58.0, "sub_hold_ms": 80.0, "sub_ms": 120.0, "sub_drive": 6.0,
+                 "sub_lp_hz": 2600.0, "length_ms": 1200, "level_db": -1.5,
+                 "stage": dub(spring_mix=0.03, drive=6.0, lp_hz=6500.0)},
+        "rim": {"model": "cross_stick", "seed": 2412, "wood_seed": 2412, "contact_ms": 0.28, "bounce_ms": 2.6,
+                "bounce_level": 0.3, "stick_hz": [545.0, 1180.0, 1765.0, 2890.0], "stick_db": [-5, 0, -2, -7],
+                "stick_modes": 45, "crowd_db": -17.0, "stick_ms": 26.0, "damping_hz": 1500.0,
+                "shell_hz": [205.0, 338.0, 472.0], "shell_db": [0, -4, -8], "shell_ms": [38.0, 24.0, 17.0],
+                "body_level": 0.5, "click_level": 0.22, "wire_level": 0.05, "wire_ms": 55.0, "length_ms": 3800,
+                "level_db": -5.0, "stage": dub(drive=2.2, echo_mix=0.36, spring_mix=0.16)},
         "snare": {"model": "wired_snare", "seed": 2403, "head_seed": 2403, "f0_hz": 232.0, "glide": 0.10, "glide_ms": 14.0,
                   "fade_db_s": 120.0, "ratios": [1.0, 1.82, 2.35, 3.05], "gains_db": [0, -5, -8, -11], "overtone_fade": 1.0,
                   "skin_modes": 90, "skin_db": -14.0, "skin_top_hz": 6500.0, "skin_fade_db_s": [120, 240],

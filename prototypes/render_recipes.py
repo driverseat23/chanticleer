@@ -25,6 +25,7 @@ import kit_c1_broken_toy as c1  # noqa: E402
 import kit_c2_soft_bounce as c2  # noqa: E402
 import kit_c3_crooked_swing as c3  # noqa: E402
 import kit_c4_moon_haze as c4  # noqa: E402
+import triphop_parts as trip  # noqa: E402
 
 SR = a3v1.SR
 
@@ -91,11 +92,13 @@ PROTOTYPE_MODELS = {
     "reverse_swell": c4.swell,
     "drum_head": a3n.drum, "wired_snare": a3n.snare, "bronze_crash": a3n.crash,
     "wind_chimes": a3n.chimes,
+    "sub_drum": trip.sub_drum, "struck_wood": trip.struck_wood, "jingles": trip.jingles,
 }
 PROTOTYPE_STAGES = {
     "toy": c1.toy_stage, "warm_tape": c2.tape_stage, "chop": c3.chop_stage,
     "old_record": c3.record_stage, "haze": c4.haze_stage,
     "gated_hall": a3n.hall_stage,
+    "dusty_sampler": trip.dusty_stage, "blown_amp": trip.amp_stage,
 }
 
 

@@ -1,0 +1,76 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "b3-blown-amp/crash",
+  "name": "Crash",
+  "pad": "crash",
+  "model": "bronze_crash",
+  "seed": 2306,
+  "params": {
+    "metal_seed": 94,
+    "modes": 700,
+    "lo_hz": 280.0,
+    "hi_hz": 14000.0,
+    "tilt_hz": [
+      280,
+      700,
+      1600,
+      3500,
+      6500,
+      10000,
+      14000
+    ],
+    "tilt_db": [
+      -8,
+      -5,
+      -4,
+      0,
+      0,
+      -3,
+      -9
+    ],
+    "fade_db_s": [
+      24,
+      24,
+      22,
+      27,
+      34,
+      46,
+      75
+    ],
+    "bloom_ms": [
+      2,
+      4,
+      10,
+      22,
+      28,
+      32,
+      36
+    ],
+    "spread_db": 5.0,
+    "strike_level": 0.6,
+    "wash_level": 0.35,
+    "wash_ms": 350.0,
+    "length_ms": 3200
+  },
+  "chain": [
+    {
+      "stage": "blown_amp",
+      "drive": 2.4,
+      "speaker_hz": 7500.0,
+      "room_mix": 0.18,
+      "room_ms": 95.0,
+      "clean_low": 0.0,
+      "attack_ms": 2.5,
+      "release_ms": 320.0,
+      "squash": 0.5
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}

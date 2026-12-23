@@ -55,6 +55,45 @@ def struck_wood(p, n, tune, dec, rng):
     return c1.unit(out) * np.minimum(1, t / 0.0003) + p["click_level"] * click
 
 
+def cross_stick(p, n, tune, dec, rng):
+    """A rim click: the stick lies across the snare drum and its shoulder is knocked
+    on the metal rim. The blow is one short push plus a tiny bounce. It shakes three
+    things at once: the stick (held by a hand, so its tones die fast, the high ones
+    first), the drum's head and shell underneath, which give the "tok" its body, and,
+    faintly, the snare wires."""
+    wood = np.random.default_rng(p["wood_seed"])  # the same stick and drum on every hit
+    t = np.arange(n) / SR
+
+    # The push on the rim: half a sine wave, then a softer bounce
+    push = np.zeros(n)
+    width = int(SR * p["contact_ms"] / 1000)
+    push[:width] = np.sin(np.pi * np.arange(width) / width)
+    late = int(SR * p["bounce_ms"] * rng.uniform(0.85, 1.15) / 1000)
+    push[late:late + width] += p["bounce_level"] * np.sin(np.pi * np.arange(width) / width)
+
+    # Stick: many crowded tones around a few strong ones, damped like wood
+    freqs = np.concatenate([p["stick_hz"], wood.uniform(700, 7500, p["stick_modes"])])
+    levels = np.concatenate([p["stick_db"], wood.normal(p["crowd_db"], 4, p["stick_modes"])])
+    ring = np.zeros(n)
+    short = min(n, int(0.25 * SR))
+    for f, db in zip(freqs, levels + rng.normal(0, 1.2, len(freqs))):
+        life = p["stick_ms"] * dec / (1 + (f / p["damping_hz"]) ** 1.3) / 1000
+        ring[:short] += 10 ** (db / 20) * np.sin(2 * np.pi * f * tune * t[:short]) * np.exp(-t[:short] / life)
+
+    # Head and shell, pressed by the stick and the hand, so short and a little low
+    bend = 2 * np.pi * np.cumsum(1 + 0.10 * np.exp(-t / 0.012)) / SR
+    body = np.zeros(n)
+    for f, db, ms in zip(p["shell_hz"], p["shell_db"], p["shell_ms"]):
+        body += 10 ** (db / 20) * np.sin(f * tune * bend) * np.exp(-t * 1000 / (ms * dec))
+
+    knock = c1.unit(signal.fftconvolve(push, c1.unit(ring))[:n])
+    thud = c1.unit(signal.fftconvolve(push, body)[:n])
+    click = c1.unit(c1.bandpass(rng.standard_normal(n) * c1.env(n, 0.5), 2500, 9000))
+    wires = c1.unit(c1.bandpass(rng.standard_normal(n) * c1.env(n, p["wire_ms"]), 2000, 8000))
+    wires *= np.clip((t - 0.003) / 0.004, 0, 1)
+    return knock + p["body_level"] * thud + p["click_level"] * click + p["wire_level"] * wires
+
+
 def jingles(p, n, tune, dec, rng):
     """A tambourine: pairs of thin steel discs that rattle against each other,
     many quick knocks at first and then fewer and softer."""
@@ -179,12 +218,12 @@ def dub_stage(x, s, rng):
         echo /= s["feedback"]
     wet = signal.fftconvolve(x + s["echo_mix"] * echo, spring_response(s["spring_s"]))[:n]
     y = x + s["echo_mix"] * echo + s["spring_mix"] * wet
-    return sink(c1.lowpass(highpass(c1.clip(c1.unit(y), 1.2), 30), s["lp_hz"]))
+    return sink(c1.lowpass(highpass(c1.clip(c1.unit(y), 1.2), 18), s["lp_hz"]))
 
 
 # ---------------------------------------------------------------- kits
 
-MODELS = {"sub_drum": sub_drum, "struck_wood": struck_wood, "jingles": jingles,
+MODELS = {"sub_drum": sub_drum, "struck_wood": struck_wood, "jingles": jingles, "cross_stick": cross_stick,
           "drum_head": a3n.drum, "wired_snare": a3n.snare, "bronze_cymbal": cymbal,
           "bronze_crash": a3n.crash, "body_clap": c2.clap, "bead_shaker": c2.shaker}
 

@@ -1,0 +1,82 @@
+{
+  "format": "chanticleer-kit",
+  "version": 1,
+  "id": "b2-boom",
+  "bank": "B",
+  "name": "Boom",
+  "status": "approved 2026-12-23",
+  "groove_reference": {
+    "tempo": 86.0,
+    "swing": 0.6,
+    "lay_back_ms": 14.0,
+    "velocity_jitter": 0.07
+  },
+  "render": {
+    "sample_rate": 48000,
+    "bit_depth": 24,
+    "channels": 1,
+    "peak_dbfs": -1.0
+  },
+  "pads": [
+    {
+      "pad": "kick",
+      "recipe": "kick.json",
+      "level_db": -1.5,
+      "choke_group": null
+    },
+    {
+      "pad": "tom-floor",
+      "recipe": "tom-floor.json",
+      "level_db": -4.0,
+      "choke_group": "bass"
+    },
+    {
+      "pad": "snare",
+      "recipe": "snare.json",
+      "level_db": -3.0,
+      "choke_group": null
+    },
+    {
+      "pad": "clap",
+      "recipe": "clap.json",
+      "level_db": -8.0,
+      "choke_group": null
+    },
+    {
+      "pad": "rim",
+      "recipe": "rim.json",
+      "level_db": -7.0,
+      "choke_group": null
+    },
+    {
+      "pad": "hat-closed",
+      "recipe": "hat-closed.json",
+      "level_db": -13.0,
+      "choke_group": "hats"
+    },
+    {
+      "pad": "hat-open",
+      "recipe": "hat-open.json",
+      "level_db": -15.0,
+      "choke_group": "hats"
+    },
+    {
+      "pad": "ride",
+      "recipe": "ride.json",
+      "level_db": -12.5,
+      "choke_group": null
+    },
+    {
+      "pad": "shaker",
+      "recipe": "shaker.json",
+      "level_db": -15.0,
+      "choke_group": null
+    },
+    {
+      "pad": "tom-1",
+      "recipe": "tom-1.json",
+      "level_db": -5.0,
+      "choke_group": null
+    }
+  ]
+}
