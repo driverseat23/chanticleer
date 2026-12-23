@@ -1,0 +1,44 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c1-broken-toy/rim",
+  "name": "Finger snap",
+  "pad": "rim",
+  "model": "finger_snap",
+  "seed": 3104,
+  "params": {
+    "res_hz": [
+      1650.0,
+      2450.0,
+      3900.0
+    ],
+    "res_q": [
+      7.0,
+      9.0,
+      6.0
+    ],
+    "burst_gaps_ms": [
+      0.0,
+      5.0
+    ],
+    "decay_ms": 26.0,
+    "drive": 1.6,
+    "length_ms": 250
+  },
+  "chain": [
+    {
+      "stage": "toy",
+      "rate_hz": 24000,
+      "bits": 10,
+      "wobble_pct": 0.0,
+      "wobble_hz": 0.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.6,
+      "decay_pct": 5.0
+    }
+  }
+}

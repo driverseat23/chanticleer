@@ -1,0 +1,45 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c1-broken-toy/tom-1",
+  "name": "Music box",
+  "pad": "tom-1",
+  "model": "music_box",
+  "seed": 3107,
+  "params": {
+    "f0_hz": 784.0,
+    "ratios": [
+      1.0,
+      2.76,
+      5.4
+    ],
+    "gains": [
+      1.0,
+      0.38,
+      0.16
+    ],
+    "decay_ms": [
+      210.0,
+      95.0,
+      35.0
+    ],
+    "tick_level": 0.25,
+    "length_ms": 1100
+  },
+  "chain": [
+    {
+      "stage": "toy",
+      "rate_hz": 16000,
+      "bits": 8,
+      "wobble_pct": 1.1,
+      "wobble_hz": 6.5
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.6,
+      "decay_pct": 5.0
+    }
+  }
+}

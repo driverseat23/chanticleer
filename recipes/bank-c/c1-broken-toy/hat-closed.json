@@ -1,0 +1,24 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "c1-broken-toy/hat-closed",
+  "name": "Closed hat",
+  "pad": "hat-closed",
+  "model": "fm_hat",
+  "seed": 3105,
+  "params": {
+    "base_hz": 350.0,
+    "decay_ms": 17.0,
+    "hp_hz": 7600.0,
+    "noise_mix": 0.45,
+    "length_ms": 150
+  },
+  "chain": [],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.6,
+      "decay_pct": 5.0
+    }
+  }
+}
