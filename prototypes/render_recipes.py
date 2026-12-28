@@ -101,7 +101,7 @@ PROTOTYPE_STAGES = {
     "old_record": c3.record_stage, "haze": c4.haze_stage,
     "gated_hall": a3n.hall_stage,
     "dusty_sampler": trip.dusty_stage, "blown_amp": trip.amp_stage, "dub_desk": trip.dub_stage,
-    "close_mics": dark.close_stage,
+    "close_mics": dark.close_stage, "live_room": dark.live_room_stage,
 }
 
 

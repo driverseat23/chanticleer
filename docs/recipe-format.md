@@ -89,7 +89,7 @@ Folder names: `bank-<letter>/<kit id>/`. File names are lowercase with hyphens.
 | `cross_stick` | B4 rimshot | A stick knocked on a snare drum's rim: damped wooden tones, the head and shell underneath, a touch of wires |
 
 The C++ Kit Factory renders the retired A3's models and all of the new A3's (`a3-grey-cathedral`), including
-the `gated_hall` stage. The other models and stages (A1, Bank B and Bank C) exist in the Python reference only; the C++ tool skips
+the `gated_hall` stage. The other models and stages (A1, A2, Bank B and Bank C) exist in the Python reference only; the C++ tool skips
 recipes that use them, or a stage it doesn't know, until they are ported (v0.4).
 
 ## Chain stages (v1)
@@ -109,6 +109,7 @@ recipes that use them, or a stage it doesn't know, until they are ported (v0.4).
 | `blown_amp` | `drive`, `speaker_hz`, `room_mix`, `room_ms`, `clean_low`, `attack_ms`, `release_ms`, `squash` (overdriven practice amp and speaker, room, pumping compressor) |
 | `dub_desk` | `drive`, `echo_mix`, `echo_ms`, `feedback`, `echo_lp_hz`, `spring_mix`, `spring_s`, `lp_hz` (saturation, tape echo that darkens with each repeat, spring reverb) |
 | `close_mics` | `crush`, `low_hz`, `low_db`, `attack_db`, `booth_mix`, `drive`, `lp_hz`, `damp_ms` (kit A1: microphones almost touching the drums, a flattened copy mixed under, tape saturation, ring damped after `damp_ms`) |
+| `live_room` | `crush`, `room_mix`, `room_s`, `squash`, `flange_mix`, `flange_hz`, `drive`, `lp_hz` (kit A2: a big hard room heard by far microphones and crushed by a compressor, optional slow flanger, saturation) |
 | `haze` | `chorus_mix`, `chorus_hz`, `verb_mix`, `verb_ms`, `lp_hz` (slow chorus, then a small dark reverb) |
 
 ## Rendering and determinism

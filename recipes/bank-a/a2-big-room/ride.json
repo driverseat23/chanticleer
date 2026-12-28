@@ -1,0 +1,72 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "a2-big-room/ride",
+  "name": "Ride",
+  "pad": "ride",
+  "model": "bronze_cymbal",
+  "seed": 1209,
+  "params": {
+    "metal_seed": 75,
+    "modes": 560,
+    "lo_hz": 300.0,
+    "hi_hz": 13500.0,
+    "tilt_hz": [
+      300,
+      500,
+      1000,
+      2200,
+      3600,
+      5500,
+      8000,
+      13500
+    ],
+    "tilt_db": [
+      -7,
+      -2,
+      -4,
+      -3,
+      0,
+      -3,
+      -3,
+      -8
+    ],
+    "fade_db_s": [
+      16,
+      14,
+      13,
+      14,
+      17,
+      30,
+      48,
+      88
+    ],
+    "spread_db": 6.0,
+    "tick_level": 5.5,
+    "splash_level": 1.3,
+    "splash_ms": 16.0,
+    "wash_level": 0.12,
+    "wash_ms": 250.0,
+    "length_ms": 3000
+  },
+  "chain": [
+    {
+      "stage": "live_room",
+      "crush": 0.15,
+      "room_mix": 0.12,
+      "room_s": 1.3,
+      "squash": 0.75,
+      "flange_mix": 0.4,
+      "flange_hz": 0.23,
+      "drive": 1.4,
+      "lp_hz": 11500.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.25,
+      "decay_pct": 5.0
+    }
+  }
+}

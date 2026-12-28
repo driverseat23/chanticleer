@@ -1,0 +1,63 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "a2-big-room/kick",
+  "name": "Kick",
+  "pad": "kick",
+  "model": "drum_head",
+  "seed": 1201,
+  "params": {
+    "head_seed": 1201,
+    "f0_hz": 55.0,
+    "glide": 0.65,
+    "glide_ms": 24.0,
+    "fade_db_s": 66.0,
+    "ratios": [
+      1.0,
+      1.65,
+      2.4,
+      3.2
+    ],
+    "gains_db": [
+      0,
+      -4,
+      -9,
+      -14
+    ],
+    "overtone_fade": 1.5,
+    "skin_modes": 80,
+    "skin_db": -20.0,
+    "skin_top_hz": 4600.0,
+    "skin_fade_db_s": [
+      110,
+      260
+    ],
+    "stick_level": 0.55,
+    "stick_ms": 3.0,
+    "stick_hz": [
+      1300.0,
+      5500.0
+    ],
+    "length_ms": 1700
+  },
+  "chain": [
+    {
+      "stage": "live_room",
+      "crush": 0.45,
+      "room_mix": 0.24,
+      "room_s": 1.3,
+      "squash": 0.75,
+      "flange_mix": 0.0,
+      "flange_hz": 0.23,
+      "drive": 2.6,
+      "lp_hz": 9500.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.25,
+      "decay_pct": 5.0
+    }
+  }
+}
