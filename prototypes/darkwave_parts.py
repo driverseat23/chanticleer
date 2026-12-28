@@ -73,7 +73,7 @@ def close_stage(x, s, rng):
     n = len(x)
     x = c1.unit(x)
     x = x + s["crush"] * crushed(x, 0.7)
-    x = equaliser(x, [[95, 0.9, s["low_db"]], [420, 1.0, -4.0], [3800, 0.9, s["attack_db"]]])
+    x = equaliser(x, [[s["low_hz"], 0.9, s["low_db"]], [420, 1.0, -4.0], [3800, 0.9, s["attack_db"]]])
     x = x / np.max(np.abs(x)) + s["booth_mix"] * wash(c1.unit(x), "wood", 0.16)
     x = c1.lowpass(highpass(c1.clip(c1.unit(x), s["drive"], 0.06), 24), s["lp_hz"])
     t = np.arange(n) * 1000 / SR
