@@ -1,0 +1,39 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "b2-boom/shaker",
+  "name": "Shaker",
+  "pad": "shaker",
+  "model": "bead_shaker",
+  "seed": 2209,
+  "params": {
+    "band_hz": [
+      2800.0,
+      8000.0
+    ],
+    "swell_ms": 34.0,
+    "decay_ms": 26.0,
+    "grains_per_s": 3200.0,
+    "length_ms": 300
+  },
+  "chain": [
+    {
+      "stage": "dusty_sampler",
+      "room_mix": 0.12,
+      "room_ms": 70.0,
+      "drive": 1.5,
+      "rate_hz": 26040,
+      "bits": 12,
+      "lp_hz": 8000.0,
+      "crackle_per_s": 9.0,
+      "crackle_db": -36.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}

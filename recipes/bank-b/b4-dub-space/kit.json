@@ -1,0 +1,82 @@
+{
+  "format": "chanticleer-kit",
+  "version": 1,
+  "id": "b4-dub-space",
+  "bank": "B",
+  "name": "Dub space",
+  "status": "approved 2026-12-23",
+  "groove_reference": {
+    "tempo": 84.0,
+    "swing": 0.55,
+    "lay_back_ms": 8.0,
+    "velocity_jitter": 0.07
+  },
+  "render": {
+    "sample_rate": 48000,
+    "bit_depth": 24,
+    "channels": 1,
+    "peak_dbfs": -1.0
+  },
+  "pads": [
+    {
+      "pad": "kick",
+      "recipe": "kick.json",
+      "level_db": -1.0,
+      "choke_group": "kick"
+    },
+    {
+      "pad": "rim",
+      "recipe": "rim.json",
+      "level_db": -5.0,
+      "choke_group": null
+    },
+    {
+      "pad": "snare",
+      "recipe": "snare.json",
+      "level_db": -4.5,
+      "choke_group": null
+    },
+    {
+      "pad": "hat-closed",
+      "recipe": "hat-closed.json",
+      "level_db": -14.0,
+      "choke_group": "hats"
+    },
+    {
+      "pad": "hat-open",
+      "recipe": "hat-open.json",
+      "level_db": -15.0,
+      "choke_group": "hats"
+    },
+    {
+      "pad": "shaker",
+      "recipe": "shaker.json",
+      "level_db": -15.0,
+      "choke_group": null
+    },
+    {
+      "pad": "tambourine",
+      "recipe": "tambourine.json",
+      "level_db": -14.0,
+      "choke_group": null
+    },
+    {
+      "pad": "tom-1",
+      "recipe": "tom-1.json",
+      "level_db": -7.0,
+      "choke_group": null
+    },
+    {
+      "pad": "tom-2",
+      "recipe": "tom-2.json",
+      "level_db": -7.0,
+      "choke_group": null
+    },
+    {
+      "pad": "perc",
+      "recipe": "perc.json",
+      "level_db": -8.0,
+      "choke_group": null
+    }
+  ]
+}

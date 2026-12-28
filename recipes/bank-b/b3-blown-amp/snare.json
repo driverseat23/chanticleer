@@ -1,0 +1,70 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "b3-blown-amp/snare",
+  "name": "Snare",
+  "pad": "snare",
+  "model": "wired_snare",
+  "seed": 2302,
+  "params": {
+    "head_seed": 2302,
+    "f0_hz": 196.0,
+    "glide": 0.12,
+    "glide_ms": 16.0,
+    "fade_db_s": 115.0,
+    "ratios": [
+      1.0,
+      1.8,
+      2.31,
+      2.97
+    ],
+    "gains_db": [
+      0,
+      -5,
+      -8,
+      -11
+    ],
+    "overtone_fade": 1.0,
+    "skin_modes": 90,
+    "skin_db": -12.0,
+    "skin_top_hz": 6500.0,
+    "skin_fade_db_s": [
+      100,
+      220
+    ],
+    "stick_level": 0.6,
+    "stick_ms": 1.8,
+    "stick_hz": [
+      1300.0,
+      9000.0
+    ],
+    "wire_level": 0.7,
+    "wire_hold_ms": 40.0,
+    "wire_ms": 60.0,
+    "wire_hz": [
+      1500.0,
+      9500.0
+    ],
+    "length_ms": 1100
+  },
+  "chain": [
+    {
+      "stage": "blown_amp",
+      "drive": 5.0,
+      "speaker_hz": 5800.0,
+      "room_mix": 0.3,
+      "room_ms": 95.0,
+      "clean_low": 0.25,
+      "attack_ms": 2.5,
+      "release_ms": 170.0,
+      "squash": 0.6
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}

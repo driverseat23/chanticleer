@@ -1,0 +1,58 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "b4-dub-space/perc",
+  "name": "Wood block",
+  "pad": "perc",
+  "model": "struck_wood",
+  "seed": 2410,
+  "params": {
+    "wood_seed": 2410,
+    "modes_hz": [
+      742.0,
+      1210.0,
+      2040.0,
+      3150.0
+    ],
+    "gains_db": [
+      0,
+      -9,
+      -10,
+      -15
+    ],
+    "decay_ms": [
+      42.0,
+      24.0,
+      14.0,
+      8.0
+    ],
+    "grain_hz": [
+      2500.0,
+      7000.0
+    ],
+    "grain_db": -26.0,
+    "grain_ms": 4.0,
+    "click_level": 0.2,
+    "length_ms": 4200
+  },
+  "chain": [
+    {
+      "stage": "dub_desk",
+      "drive": 1.6,
+      "echo_mix": 0.55,
+      "echo_ms": 535.7,
+      "feedback": 0.6,
+      "echo_lp_hz": 2600.0,
+      "spring_mix": 0.3,
+      "spring_s": 2.2,
+      "lp_hz": 8500.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}

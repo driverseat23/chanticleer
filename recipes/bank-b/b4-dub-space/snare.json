@@ -1,0 +1,70 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "b4-dub-space/snare",
+  "name": "Snare",
+  "pad": "snare",
+  "model": "wired_snare",
+  "seed": 2403,
+  "params": {
+    "head_seed": 2403,
+    "f0_hz": 232.0,
+    "glide": 0.1,
+    "glide_ms": 14.0,
+    "fade_db_s": 120.0,
+    "ratios": [
+      1.0,
+      1.82,
+      2.35,
+      3.05
+    ],
+    "gains_db": [
+      0,
+      -5,
+      -8,
+      -11
+    ],
+    "overtone_fade": 1.0,
+    "skin_modes": 90,
+    "skin_db": -14.0,
+    "skin_top_hz": 6500.0,
+    "skin_fade_db_s": [
+      120,
+      240
+    ],
+    "stick_level": 0.55,
+    "stick_ms": 1.6,
+    "stick_hz": [
+      1400.0,
+      9000.0
+    ],
+    "wire_level": 0.45,
+    "wire_hold_ms": 25.0,
+    "wire_ms": 45.0,
+    "wire_hz": [
+      1800.0,
+      9500.0
+    ],
+    "length_ms": 2200
+  },
+  "chain": [
+    {
+      "stage": "dub_desk",
+      "drive": 1.6,
+      "echo_mix": 0.0,
+      "echo_ms": 535.7,
+      "feedback": 0.55,
+      "echo_lp_hz": 2600.0,
+      "spring_mix": 0.38,
+      "spring_s": 2.0,
+      "lp_hz": 8500.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}

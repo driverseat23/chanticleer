@@ -1,0 +1,72 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "b3-blown-amp/ride",
+  "name": "Ride",
+  "pad": "ride",
+  "model": "bronze_cymbal",
+  "seed": 2307,
+  "params": {
+    "metal_seed": 95,
+    "modes": 520,
+    "lo_hz": 300.0,
+    "hi_hz": 13000.0,
+    "tilt_hz": [
+      300,
+      500,
+      1000,
+      2200,
+      3600,
+      5500,
+      8000,
+      13000
+    ],
+    "tilt_db": [
+      -4,
+      0,
+      -3,
+      -2,
+      0,
+      -3,
+      -3,
+      -8
+    ],
+    "fade_db_s": [
+      18,
+      16,
+      15,
+      16,
+      19,
+      32,
+      50,
+      90
+    ],
+    "spread_db": 6.0,
+    "tick_level": 5.5,
+    "splash_level": 1.3,
+    "splash_ms": 16.0,
+    "wash_level": 0.12,
+    "wash_ms": 240.0,
+    "length_ms": 2400
+  },
+  "chain": [
+    {
+      "stage": "blown_amp",
+      "drive": 2.2,
+      "speaker_hz": 7500.0,
+      "room_mix": 0.16,
+      "room_ms": 95.0,
+      "clean_low": 0.0,
+      "attack_ms": 2.5,
+      "release_ms": 170.0,
+      "squash": 0.35
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}

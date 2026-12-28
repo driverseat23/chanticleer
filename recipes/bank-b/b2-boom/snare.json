@@ -1,0 +1,70 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "b2-boom/snare",
+  "name": "Snare",
+  "pad": "snare",
+  "model": "wired_snare",
+  "seed": 2203,
+  "params": {
+    "head_seed": 2203,
+    "f0_hz": 168.0,
+    "glide": 0.14,
+    "glide_ms": 20.0,
+    "fade_db_s": 120.0,
+    "ratios": [
+      1.0,
+      1.76,
+      2.28,
+      2.9
+    ],
+    "gains_db": [
+      0,
+      -5,
+      -9,
+      -12
+    ],
+    "overtone_fade": 1.1,
+    "skin_modes": 90,
+    "skin_db": -12.0,
+    "skin_top_hz": 5200.0,
+    "skin_fade_db_s": [
+      110,
+      230
+    ],
+    "stick_level": 0.5,
+    "stick_ms": 2.0,
+    "stick_hz": [
+      900.0,
+      6000.0
+    ],
+    "wire_level": 0.75,
+    "wire_hold_ms": 45.0,
+    "wire_ms": 75.0,
+    "wire_hz": [
+      1100.0,
+      7500.0
+    ],
+    "length_ms": 1100
+  },
+  "chain": [
+    {
+      "stage": "dusty_sampler",
+      "room_mix": 0.24,
+      "room_ms": 70.0,
+      "drive": 2.4,
+      "rate_hz": 26040,
+      "bits": 12,
+      "lp_hz": 6500.0,
+      "crackle_per_s": 9.0,
+      "crackle_db": -36.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "b4-dub-space/hat-open",
+  "name": "Open hat",
+  "pad": "hat-open",
+  "model": "bronze_cymbal",
+  "seed": 2405,
+  "params": {
+    "metal_seed": 97,
+    "lo_hz": 400.0,
+    "hi_hz": 14500.0,
+    "tilt_hz": [
+      400,
+      1000,
+      2600,
+      5000,
+      9000,
+      14500
+    ],
+    "spread_db": 4.5,
+    "modes": 440,
+    "tilt_db": [
+      -20,
+      -16,
+      -7,
+      -2,
+      0,
+      -4
+    ],
+    "fade_db_s": [
+      28,
+      32,
+      36,
+      42,
+      54,
+      85
+    ],
+    "tick_level": 1.0,
+    "splash_level": 0.5,
+    "splash_ms": 18.0,
+    "wash_level": 0.5,
+    "wash_ms": 190.0,
+    "length_ms": 1700
+  },
+  "chain": [
+    {
+      "stage": "dub_desk",
+      "drive": 1.2,
+      "echo_mix": 0.0,
+      "echo_ms": 535.7,
+      "feedback": 0.55,
+      "echo_lp_hz": 2600.0,
+      "spring_mix": 0.09,
+      "spring_s": 1.6,
+      "lp_hz": 10500.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "b3-blown-amp/hat-open",
+  "name": "Open hat",
+  "pad": "hat-open",
+  "model": "bronze_cymbal",
+  "seed": 2305,
+  "params": {
+    "metal_seed": 93,
+    "lo_hz": 380.0,
+    "hi_hz": 14000.0,
+    "tilt_hz": [
+      380,
+      1000,
+      2600,
+      5000,
+      9000,
+      14000
+    ],
+    "spread_db": 4.5,
+    "modes": 440,
+    "tilt_db": [
+      -19,
+      -15,
+      -6,
+      -1,
+      0,
+      -4
+    ],
+    "fade_db_s": [
+      26,
+      30,
+      34,
+      40,
+      50,
+      80
+    ],
+    "tick_level": 1.0,
+    "splash_level": 0.5,
+    "splash_ms": 20.0,
+    "wash_level": 0.5,
+    "wash_ms": 200.0,
+    "length_ms": 1600
+  },
+  "chain": [
+    {
+      "stage": "blown_amp",
+      "drive": 2.6,
+      "speaker_hz": 8000.0,
+      "room_mix": 0.16,
+      "room_ms": 95.0,
+      "clean_low": 0.0,
+      "attack_ms": 2.5,
+      "release_ms": 170.0,
+      "squash": 0.4
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}

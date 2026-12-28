@@ -1,0 +1,66 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "b4-dub-space/hat-closed",
+  "name": "Closed hat",
+  "pad": "hat-closed",
+  "model": "bronze_cymbal",
+  "seed": 2404,
+  "params": {
+    "metal_seed": 97,
+    "lo_hz": 400.0,
+    "hi_hz": 14500.0,
+    "tilt_hz": [
+      400,
+      1000,
+      2600,
+      5000,
+      9000,
+      14500
+    ],
+    "spread_db": 4.5,
+    "modes": 300,
+    "tilt_db": [
+      -16,
+      -16,
+      -9,
+      -3,
+      0,
+      -4
+    ],
+    "fade_db_s": [
+      130,
+      150,
+      170,
+      190,
+      220,
+      280
+    ],
+    "tick_level": 1.2,
+    "splash_level": 0.4,
+    "splash_ms": 8.0,
+    "wash_level": 0.35,
+    "wash_ms": 28.0,
+    "length_ms": 500
+  },
+  "chain": [
+    {
+      "stage": "dub_desk",
+      "drive": 1.2,
+      "echo_mix": 0.0,
+      "echo_ms": 535.7,
+      "feedback": 0.55,
+      "echo_lp_hz": 2600.0,
+      "spring_mix": 0.05,
+      "spring_s": 1.6,
+      "lp_hz": 11000.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "b2-boom/tom-1",
+  "name": "Tom",
+  "pad": "tom-1",
+  "model": "drum_head",
+  "seed": 2210,
+  "params": {
+    "head_seed": 2210,
+    "f0_hz": 112.0,
+    "glide": 0.25,
+    "glide_ms": 45.0,
+    "fade_db_s": 62.0,
+    "ratios": [
+      1.0,
+      1.55,
+      2.1,
+      2.7
+    ],
+    "gains_db": [
+      0,
+      -9,
+      -13,
+      -17
+    ],
+    "overtone_fade": 2.2,
+    "skin_modes": 80,
+    "skin_db": -15.0,
+    "skin_top_hz": 4200.0,
+    "skin_fade_db_s": [
+      90,
+      240
+    ],
+    "stick_level": 0.4,
+    "stick_ms": 2.4,
+    "stick_hz": [
+      900.0,
+      6000.0
+    ],
+    "length_ms": 1300
+  },
+  "chain": [
+    {
+      "stage": "dusty_sampler",
+      "room_mix": 0.22,
+      "room_ms": 70.0,
+      "drive": 2.2,
+      "rate_hz": 26040,
+      "bits": 12,
+      "lp_hz": 6000.0,
+      "crackle_per_s": 9.0,
+      "crackle_db": -36.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}

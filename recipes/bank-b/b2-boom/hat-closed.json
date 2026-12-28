@@ -1,0 +1,66 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "b2-boom/hat-closed",
+  "name": "Closed hat",
+  "pad": "hat-closed",
+  "model": "bronze_cymbal",
+  "seed": 2206,
+  "params": {
+    "metal_seed": 91,
+    "lo_hz": 400.0,
+    "hi_hz": 13500.0,
+    "tilt_hz": [
+      400,
+      1000,
+      2600,
+      5000,
+      8500,
+      13500
+    ],
+    "spread_db": 4.5,
+    "modes": 300,
+    "tilt_db": [
+      -15,
+      -14,
+      -6,
+      -1,
+      0,
+      -6
+    ],
+    "fade_db_s": [
+      120,
+      140,
+      150,
+      170,
+      210,
+      280
+    ],
+    "tick_level": 1.2,
+    "splash_level": 0.5,
+    "splash_ms": 10.0,
+    "wash_level": 0.5,
+    "wash_ms": 34.0,
+    "length_ms": 450
+  },
+  "chain": [
+    {
+      "stage": "dusty_sampler",
+      "room_mix": 0.1,
+      "room_ms": 70.0,
+      "drive": 1.6,
+      "rate_hz": 26040,
+      "bits": 12,
+      "lp_hz": 8500.0,
+      "crackle_per_s": 9.0,
+      "crackle_db": -36.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.3,
+      "decay_pct": 5.0
+    }
+  }
+}
