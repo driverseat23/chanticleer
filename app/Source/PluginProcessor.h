@@ -8,7 +8,9 @@
 #include "chanticleer/EditHistory.h"
 #include "chanticleer/PadLayout.h"
 #include "chanticleer/PlayEffects.h"
+#include "chanticleer/PerformanceRecorder.h"
 #include "chanticleer/SafetyLimiter.h"
+#include "chanticleer/SongPlan.h"
 #include "chanticleer/StepSequencer.h"
 #include "chanticleer/TriggerQueue.h"
 
@@ -53,7 +55,7 @@ public:
 
     // Songs (S9, P5): JSON files with a format version, so old songs always open.
     // Message thread only. See docs/project-format.md.
-    static constexpr int projectFormatVersion = 2;
+    static constexpr int projectFormatVersion = 3;
     static constexpr const char* songFileExtension = ".chanticleer";
     juce::var getSong() const;                         // patterns, tempo, swing
     juce::Result setSong (const juce::var& song);      // leaves everything as it was if it fails
@@ -183,6 +185,26 @@ public:
     // How long after it is made a sound is heard: a player follows what is heard.
     void setOutputLatency (int samples) noexcept { outputLatency.store (juce::jmax (0, samples)); }
 
+    // Song mode (S6, M2). With it on, Play plays the blocks of the song from the start
+    // position to the end, or round the loop, and REC records a whole live performance
+    // (sections, fills, mutes, effects, pad hits) that then becomes the song. It takes
+    // effect at the next Play. Message thread.
+    void setSongMode (bool on) noexcept { songMode.store (on); }
+    bool isSongMode() const noexcept { return songMode.load(); }
+    std::shared_ptr<const chanticleer::SongPlan> getSongPlan() const;
+    void setSongBlocks (std::vector<chanticleer::SongBlock> blocks); // then commitEdit()
+    bool isSongPlaying() const noexcept { return songPlaying.load(); }
+    double getSongPosition() const noexcept { return songPosition.load(); } // in bars, or -1
+    void setSongStart (int bar) noexcept { songStart.store (juce::jmax (0, bar)); }
+    int getSongStart() const noexcept { return songStart.load(); }
+    void setSongLoop (bool on, int fromBar, int toBar) noexcept; // toBar is not included
+    bool isSongLoopOn() const noexcept { return songLoopOn.load(); }
+    int getSongLoopFrom() const noexcept { return songLoopFrom.load(); }
+    int getSongLoopTo() const noexcept { return songLoopTo.load(); }
+    bool isPerforming() const noexcept { return recording.load() && performanceWanted; }
+    // Once a performance has ended, makes it the song, as one edit. True if it did.
+    bool collectPerformance();
+
     // The step sounding now, or -1 when stopped.
     int getPlayingStep() const noexcept { return playingStep.load(); }
 
@@ -222,6 +244,29 @@ private:
     mutable juce::CriticalSection namesLock; // a DAW may save or restore from another thread (never the audio thread)
     std::array<juce::String, chanticleer::PatternBank::numSections> sectionNames;
     void resetNames();
+
+    // Song mode
+    mutable juce::CriticalSection planLock; // a DAW may save or restore from another thread (never the audio thread)
+    chanticleer::SongPlanSlot songPlan;
+    mutable std::shared_ptr<const chanticleer::SongPlan> writtenPlan; // the blocks as last written to JSON, as a long
+    mutable juce::var writtenBlocks;                                  // performance is slow to write twice a second
+    juce::var songBlocksToVar() const;
+    std::atomic<bool> songMode { false }, songPlaying { false }, songLoopOn { false };
+    std::atomic<int> songStart { 0 }, songLoopFrom { 0 }, songLoopTo { 0 };
+    std::atomic<double> songPosition { -1.0 };
+    chanticleer::PerformanceRecorder performance;
+    bool performanceWanted = false; // message thread: the recording under way, or just ended, is a performance
+    std::atomic<bool> recordingPerformance { false }, performanceActive { false }, performanceReady { false };
+    std::atomic<int> startsWanted { 0 };
+    // Audio thread only
+    int startsSeen = 0;
+    bool playingSong = false, performing = false, songMovedMutes = false, songMovedEffects = false;
+    unsigned mutesBefore = 0;
+    int recordedMutes = 0;
+    float recordedSpace = 0.0f, recordedGrit = 0.0f;
+    int samplesSinceEffects = 0;
+    void beginPlaying() noexcept;
+    void endPlaying() noexcept;
     void showFirstPart();
     std::atomic<int> shownPattern { 0 }, playingPart { -1 };
     std::atomic<bool> fillPlaying { false };

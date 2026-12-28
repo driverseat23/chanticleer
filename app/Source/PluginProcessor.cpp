@@ -86,6 +86,8 @@ void ChanticleerProcessor::showFirstPart()
 
 void ChanticleerProcessor::setMetre (int metre) noexcept
 {
+    if (isPerforming())
+        return; // the performance is measured in bars
     metre = juce::jlimit (0, static_cast<int> (chanticleer::metres.size()) - 1, metre);
     const int oldBar = getStepsPerBar();
     bank.metre.store (metre);
@@ -103,6 +105,34 @@ void ChanticleerProcessor::setRecording (bool shouldRecord) noexcept
 {
     if (shouldRecord == recording.load())
         return;
+
+    if (shouldRecord && songMode.load())
+    {
+        // A performance always starts from its count-in, also when something is playing.
+        if (performanceActive.load())
+            return; // the last one is still closing
+        performanceReady.store (false);
+        performanceWanted = true;
+        recordingPerformance.store (true);
+        countInWanted.store (true);
+        recording.store (true);
+        startsWanted.fetch_add (1);
+        playing.store (true);
+        return;
+    }
+    if (! shouldRecord && performanceWanted)
+    {
+        recording.store (false);
+        countInWanted.store (false);
+        playing.store (false);
+        return;
+    }
+
+    if (shouldRecord)
+    {
+        performanceWanted = false;
+        recordingPerformance.store (false);
+    }
     recording.store (shouldRecord);
     if (shouldRecord)
     {
@@ -146,6 +176,85 @@ void ChanticleerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock
     while (padHits.pop (stale)) {}
 }
 
+//==============================================================================
+// Song mode
+std::shared_ptr<const chanticleer::SongPlan> ChanticleerProcessor::getSongPlan() const
+{
+    static const auto empty = std::make_shared<const chanticleer::SongPlan>();
+    const juce::ScopedLock sl (planLock);
+    const auto plan = songPlan.get();
+    return plan != nullptr ? plan : empty;
+}
+
+void ChanticleerProcessor::setSongBlocks (std::vector<chanticleer::SongBlock> blocks)
+{
+    auto plan = std::make_shared<const chanticleer::SongPlan> (std::move (blocks));
+    const juce::ScopedLock sl (planLock);
+    songPlan.set (std::move (plan));
+}
+
+void ChanticleerProcessor::setSongLoop (bool on, int fromBar, int toBar) noexcept
+{
+    songLoopFrom.store (juce::jmax (0, fromBar));
+    songLoopTo.store (juce::jmax (0, toBar));
+    songLoopOn.store (on);
+}
+
+bool ChanticleerProcessor::collectPerformance()
+{
+    if (! performanceReady.exchange (false) || ! performanceWanted)
+        return false;
+    performanceWanted = false;
+    auto blocks = chanticleer::makeSongBlocks (performance, getStepsPerBar());
+    if (blocks.empty())
+        return false; // stopped during the count-in
+    commitEdit(); // so that undo brings back the song as it was
+    setSongBlocks (std::move (blocks));
+    setSongStart (0);
+    setSongLoop (false, 0, 0);
+    commitEdit();
+    return true;
+}
+
+// Audio thread: Play was pressed, or a performance starts over.
+void ChanticleerProcessor::beginPlaying() noexcept
+{
+    performing = recording.load() && recordingPerformance.load();
+    if (performing)
+    {
+        performance.clear();
+        recordedMutes = 0;
+        recordedSpace = recordedGrit = 0.0f;
+        samplesSinceEffects = 0;
+        performanceActive.store (true);
+    }
+    playingSong = songMode.load() && ! recording.load();
+    mutesBefore = mutedGroups.load();
+    songMovedMutes = songMovedEffects = false;
+    sequencer.setSong (nullptr);
+    sequencer.setSongStart (songStart.load());
+    sequencer.reset (countInWanted.exchange (false) ? getStepsPerBar() : 0);
+}
+
+// Audio thread: the mutes and effects go back to how they were before the song.
+void ChanticleerProcessor::endPlaying() noexcept
+{
+    if (songMovedMutes)
+        mutedGroups.store (mutesBefore);
+    if (songMovedEffects)
+    {
+        effects.setSpace (0.0f);
+        effects.setGrit (0.0f);
+    }
+    songMovedMutes = songMovedEffects = playingSong = false;
+    if (performing)
+    {
+        performing = false;
+        performanceReady.store (true);
+        performanceActive.store (false);
+    }
+}
+
 void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
@@ -171,14 +280,31 @@ void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
     // Transport: Play starts the pattern from step 1, with the click on its beats.
     const bool isPlayingNow = playing.load();
-    if (isPlayingNow && ! wasPlaying)
-        sequencer.reset (countInWanted.exchange (false) ? getStepsPerBar() : 0);
+    const int starts = startsWanted.load();
+    if ((wasPlaying || performing) && (! isPlayingNow || starts != startsSeen))
+        endPlaying();
+    if (isPlayingNow && (! wasPlaying || starts != startsSeen))
+        beginPlaying();
+    startsSeen = starts;
     wasPlaying = isPlayingNow;
+
+    // The newest version of the song, held until the end of this block. With no blocks
+    // yet, Play plays the section picked, as in the steps.
+    const auto* plan = playingSong ? songPlan.acquire() : nullptr;
+    const struct LetGo { chanticleer::SongPlanSlot& slot; ~LetGo() { slot.release(); } } letGo { songPlan };
+    if (plan != nullptr && plan->getNumBars() == 0 && sequencer.getSongPosition() < 0.0)
+        plan = nullptr;
+    sequencer.setSong (plan);
+    if (songLoopOn.load())
+        sequencer.setSongLoop (songLoopFrom.load(), songLoopTo.load());
+    else
+        sequencer.setSongLoop (0, 0);
 
     sequencer.setTempo (tempo.load());
     sequencer.setSwing (swing.load());
     click.setTempo (tempo.load());
-    const bool isRecordingNow = isPlayingNow && recording.load();
+    const bool isRecordingNow = isPlayingNow && recording.load() && ! performing;
+    sequencer.setPerformance (performing ? &performance : nullptr);
     sequencer.setQuantize (quantize.load());
     sequencer.setRecording (isRecordingNow ? &bank : nullptr, replace.load());
 
@@ -188,10 +314,37 @@ void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     const int counting = isPlayingNow ? sequencer.getCountInBeat() : 0;
     countInBeat.store (counting);
     recordingActive.store (isRecordingNow);
+    songPlaying.store (isPlayingNow && plan != nullptr);
+    songPosition.store (isPlayingNow && plan != nullptr ? sequencer.getSongPosition()
+                        : performing && sequencer.getNextStep() > 0 ? static_cast<double> (sequencer.getNextStep()) / getStepsPerBar() : -1.0);
     playingStep.store (isPlayingNow && counting == 0 ? sequencer.getCurrentStep() : -1);
     playingPart.store (! isPlayingNow ? -1 : counting > 0 ? bank.queuedPart.load() : sequencer.getPlayingPart());
     fillPlaying.store (isPlayingNow && sequencer.isFillPlaying());
-    const auto muted = mutedGroups.load();
+    auto muted = mutedGroups.load();
+
+    // A performance keeps the mutes and the effects pad as they change. The effects at
+    // most every 20 ms while a finger moves, and always when it lifts.
+    if (performing)
+    {
+        using Kind = chanticleer::StepSequencer::Event::Kind;
+        if (static_cast<int> (muted) != recordedMutes && sequencer.getNextStep() > 0)
+        {
+            recordedMutes = static_cast<int> (muted);
+            sequencer.recordMove (Kind::mutes, recordedMutes, 0.0f, 0.0f, numSamples);
+        }
+        samplesSinceEffects += numSamples;
+        const float space = effects.getSpace(), grit = effects.getGrit();
+        const bool dry = space <= 0.0f && grit <= 0.0f;
+        if ((space != recordedSpace || grit != recordedGrit) && sequencer.getNextStep() > 0
+            && (dry || samplesSinceEffects >= getSampleRate() * 0.02))
+        {
+            recordedSpace = space;
+            recordedGrit = grit;
+            samplesSinceEffects = 0;
+            sequencer.recordMove (Kind::effects, 0, space, grit, numSamples);
+        }
+        performance.setEnd (sequencer.getNextStep());
+    }
 
     // Taps from the window play at the start of this block (at most 32 a block;
     // any more wait for the next one, a few milliseconds later).
@@ -199,14 +352,23 @@ void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
     // earlier than now by the wait for this block and by the sound card's delay.
     const double latency = outputLatency.load();
     const double nowMs = juce::Time::getMillisecondCounterHiRes();
+    auto recordPad = [this] (int slot, float velocity, double samplesAgo)
+    {
+        if (slot < 0)
+            return;
+        if (performing)
+            sequencer.recordMove (chanticleer::StepSequencer::Event::Kind::played, slot, velocity, 0.0f, samplesAgo);
+        else
+            sequencer.recordHit (slot, velocity, samplesAgo);
+    };
     chanticleer::PadHit hit;
     for (int taps = 0; taps < 32 && padHits.pop (hit); ++taps)
     {
         voices.trigger (hit.pad, hit.velocity);
-        if (isRecordingNow)
+        if (isRecordingNow || performing)
         {
             const double waited = juce::jlimit (0.0, 200.0, nowMs - hit.timeMs) * getSampleRate() / 1000.0;
-            sequencer.recordHit (slotForKitPad (hit.pad), hit.velocity, numSamples + waited + latency);
+            recordPad (slotForKitPad (hit.pad), hit.velocity, numSamples + waited + latency);
         }
     }
 
@@ -242,9 +404,26 @@ void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
         if (stepAt <= midiAt)
         {
+            using Kind = chanticleer::StepSequencer::Event::Kind;
             const auto& e = stepEvents[static_cast<size_t> (stepIndex++)];
+            if (e.kind == Kind::mutes)
+            {
+                muted = static_cast<unsigned> (e.pad);
+                mutedGroups.store (muted); // the mute keys show it, and can still change it
+                songMovedMutes = true;
+                continue;
+            }
+            if (e.kind == Kind::effects)
+            {
+                effects.setSpace (e.velocity);
+                effects.setGrit (e.second);
+                songMovedEffects = true;
+                continue;
+            }
+            if (e.pad < 0 || e.pad >= chanticleer::StepPattern::numPads)
+                continue;
             const auto family = static_cast<unsigned> (chanticleer::padSlots[static_cast<size_t> (e.pad)].family);
-            if ((muted & (1u << family)) != 0)
+            if (e.kind == Kind::step && (muted & (1u << family)) != 0)
                 continue;
             renderUpTo (e.offset);
             voices.trigger (kitPadForSlot[e.pad], e.velocity);
@@ -256,16 +435,19 @@ void ChanticleerProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
             ++midiIt;
             renderUpTo (midiAt);
             voices.trigger (padForNote[note], velocity);
-            if (isRecordingNow)
+            if (isRecordingNow || performing)
             {
                 // The standalone app hands over MIDI notes one block after they were played.
                 const int waited = wrapperType == wrapperType_Standalone ? numSamples : 0;
-                sequencer.recordHit (slotForKitPad (padForNote[note]), velocity, numSamples - midiAt + waited + latency);
+                recordPad (slotForKitPad (padForNote[note]), velocity, numSamples - midiAt + waited + latency);
             }
         }
     }
     renderUpTo (numSamples);
     midi.clear();
+
+    if (plan != nullptr && sequencer.hasSongEnded())
+        playing.store (false); // the sounds still ringing ring out
 
     // Effects pad on the drums (not on the metronome), which makes them stereo.
     // Hosts keep to the block size they announced; if one ever sends more, that
@@ -346,6 +528,7 @@ namespace
 constexpr const char* formatName = "Chanticleer song";
 // The sections of a version 1 song, and where they go now.
 constexpr std::array<std::pair<const char*, int>, 5> version1Sections { { { "intro", 0 }, { "verse", 1 }, { "chorus", 3 }, { "bridge", 4 }, { "outro", 6 } } };
+constexpr const char* groupKeys[chanticleer::numDrumFamilies] = { "kick", "snare", "hats", "perc" };
 constexpr const char* variationKeys[chanticleer::PatternBank::numVariations] = { "a", "b" };
 
 juce::var patternToVar (const chanticleer::StepPattern& pattern)
@@ -399,7 +582,125 @@ void varToPattern (const juce::var& v, chanticleer::StepPattern& out)
         }
     }
 }
+// Song blocks. Positions inside a block are in thousandths of a step, and levels in
+// thousandths, so files stay short and read back exactly the same.
+int thousandths (double v) { return juce::roundToInt (v * 1000.0); }
+
+juce::var mutesToVar (int mutes)
+{
+    juce::Array<juce::var> groups;
+    for (int g = 0; g < chanticleer::numDrumFamilies; ++g)
+        if ((mutes & (1 << g)) != 0)
+            groups.add (groupKeys[g]);
+    return groups;
+}
+
+int varToMutes (const juce::var& v)
+{
+    int mutes = 0;
+    if (const auto* groups = v.getArray())
+        for (int g = 0; g < chanticleer::numDrumFamilies; ++g)
+            if (groups->contains (juce::var (groupKeys[g])))
+                mutes |= 1 << g;
+    return mutes;
+}
+
+juce::var blockToVar (const chanticleer::SongBlock& block)
+{
+    using Kind = chanticleer::SongMove::Kind;
+    auto* obj = new juce::DynamicObject();
+    obj->setProperty ("section", block.part / chanticleer::PatternBank::numVariations);
+    obj->setProperty ("variation", variationKeys[block.part % chanticleer::PatternBank::numVariations]);
+    obj->setProperty ("bars", block.bars);
+    if (block.fillAtEnd)
+        obj->setProperty ("fillAtEnd", true);
+    if (block.tempo > 0.0)
+        obj->setProperty ("tempo", block.tempo);
+    if (block.mutes != 0)
+        obj->setProperty ("mutes", mutesToVar (block.mutes));
+    if (block.space > 0.0f || block.grit > 0.0f)
+        obj->setProperty ("effects", juce::Array<juce::var> { thousandths (block.space), thousandths (block.grit) });
+
+    juce::Array<juce::var> fills, moves;
+    for (const auto& f : block.fills)
+        fills.add (juce::Array<juce::var> { f.from, f.to });
+    for (const auto& m : block.moves)
+    {
+        juce::Array<juce::var> move { thousandths (m.at) };
+        if (m.kind == Kind::mutes)
+            move.addArray (juce::Array<juce::var> { juce::var ("mutes"), mutesToVar (m.number) });
+        else if (m.kind == Kind::effects)
+            move.addArray (juce::Array<juce::var> { juce::var ("effects"), thousandths (m.a), thousandths (m.b) });
+        else
+            move.addArray (juce::Array<juce::var> { juce::String (std::string (chanticleer::padSlots[static_cast<size_t> (m.number)].id)), juce::roundToInt (m.a * 127.0f) });
+        moves.add (move);
+    }
+    if (! fills.isEmpty())
+        obj->setProperty ("fills", fills);
+    if (! moves.isEmpty())
+        obj->setProperty ("moves", moves);
+    return juce::var (obj);
+}
+
+chanticleer::SongBlock varToBlock (const juce::var& v)
+{
+    using Kind = chanticleer::SongMove::Kind;
+    auto level = [] (const juce::var& x) { return static_cast<float> (juce::jlimit (0, 1000, static_cast<int> (x))) / 1000.0f; };
+
+    chanticleer::SongBlock block;
+    const int section = juce::jlimit (0, chanticleer::PatternBank::numSections - 1, static_cast<int> (v["section"]));
+    block.part = section * chanticleer::PatternBank::numVariations + (v["variation"].toString() == variationKeys[1] ? 1 : 0);
+    block.bars = juce::jlimit (1, chanticleer::SongBlock::maxBars, static_cast<int> (v["bars"]));
+    block.fillAtEnd = static_cast<bool> (v["fillAtEnd"]);
+    if (const double bpm = v["tempo"]; bpm > 0.0)
+        block.tempo = juce::jlimit (40.0, 240.0, bpm);
+    block.mutes = varToMutes (v["mutes"]);
+    if (const auto* fx = v["effects"].getArray(); fx != nullptr && fx->size() == 2)
+    {
+        block.space = level ((*fx)[0]);
+        block.grit = level ((*fx)[1]);
+    }
+    if (const auto* fills = v["fills"].getArray())
+        for (const auto& f : *fills)
+            if (f.size() == 2 && static_cast<int> (f[0]) >= 0 && static_cast<int> (f[1]) > static_cast<int> (f[0]))
+                block.fills.push_back ({ static_cast<int> (f[0]), static_cast<int> (f[1]) });
+    if (const auto* moves = v["moves"].getArray())
+    {
+        for (const auto& m : *moves)
+        {
+            if (m.size() < 3)
+                continue;
+            const double at = juce::jmax (0, static_cast<int> (m[0])) / 1000.0;
+            const auto what = m[1].toString();
+            if (what == "mutes")
+                block.moves.push_back ({ at, Kind::mutes, varToMutes (m[2]), 0.0f, 0.0f });
+            else if (what == "effects" && m.size() > 3)
+                block.moves.push_back ({ at, Kind::effects, 0, level (m[2]), level (m[3]) });
+            else
+                for (size_t pad = 0; pad < chanticleer::padSlots.size(); ++pad)
+                    if (what == juce::String (std::string (chanticleer::padSlots[pad].id)))
+                        block.moves.push_back ({ at, Kind::hit, static_cast<int> (pad), static_cast<float> (juce::jlimit (1, 127, static_cast<int> (m[2]))) / 127.0f, 0.0f });
+        }
+        std::stable_sort (block.moves.begin(), block.moves.end(), [] (const auto& x, const auto& y) { return x.at < y.at; });
+    }
+    return block;
+}
 } // namespace
+
+juce::var ChanticleerProcessor::songBlocksToVar() const
+{
+    const auto plan = getSongPlan();
+    const juce::ScopedLock sl (planLock);
+    if (plan != writtenPlan)
+    {
+        juce::Array<juce::var> blocks;
+        for (const auto& b : plan->getBlocks())
+            blocks.add (blockToVar (b));
+        writtenBlocks = blocks;
+        writtenPlan = plan;
+    }
+    return writtenBlocks;
+}
 
 juce::var ChanticleerProcessor::getSong() const
 {
@@ -422,6 +723,8 @@ juce::var ChanticleerProcessor::getSong() const
     }
     song->setProperty ("sections", sections);
     song->setProperty ("fill", patternToVar (bank.patterns[chanticleer::PatternBank::fill]));
+    song->setProperty ("song", songBlocksToVar());
+    song->setProperty ("loop", juce::Array<juce::var> { songLoopFrom.load(), songLoopTo.load(), songLoopOn.load() ? 1 : 0 });
     return juce::var (song);
 }
 
@@ -436,6 +739,7 @@ juce::Result ChanticleerProcessor::setSong (const juce::var& song)
         return juce::Result::fail ("This song was saved by a newer Chanticleer. Update the app to open it.");
 
     setRecording (false);
+    performanceWanted = false; // one just ended belongs to the song that goes
 
     // Read everything first, so a damaged file changes nothing.
     std::vector<chanticleer::StepPattern> read (chanticleer::PatternBank::numPatterns);
@@ -464,6 +768,18 @@ juce::Result ChanticleerProcessor::setSong (const juce::var& song)
 
     for (size_t p = 0; p < read.size(); ++p)
         bank.patterns[p].setData (read[p].getData());
+
+    std::vector<chanticleer::SongBlock> blocks;
+    if (const auto* saved = song["song"].getArray())
+        for (const auto& b : *saved)
+            blocks.push_back (varToBlock (b));
+    setSongBlocks (std::move (blocks));
+    setSongStart (0);
+    const auto loop = song["loop"];
+    if (loop.size() == 3)
+        setSongLoop (static_cast<int> (loop[2]) != 0, static_cast<int> (loop[0]), static_cast<int> (loop[1]));
+    else
+        setSongLoop (false, 0, 0);
     setTempo (song.hasProperty ("tempo") ? static_cast<double> (song["tempo"]) : 120.0);
     setSwing (song.hasProperty ("swing") ? static_cast<double> (song["swing"]) : 0.5);
     resetHistory();
@@ -509,6 +825,10 @@ juce::Result ChanticleerProcessor::loadSong (const juce::File& file)
 void ChanticleerProcessor::newSong()
 {
     setRecording (false);
+    performanceWanted = false;
+    setSongBlocks ({});
+    setSongStart (0);
+    setSongLoop (false, 0, 0);
     for (auto& p : bank.patterns)
     {
         p.clear();
@@ -554,6 +874,7 @@ chanticleer::SongState ChanticleerProcessor::getEditState() const
     for (size_t p = 0; p < bank.patterns.size(); ++p)
         state.patterns[p] = bank.patterns[p].getData();
     state.tempo = tempo.load();
+    state.song = getSongPlan();
     state.metre = getMetre();
     for (int s = 0; s < chanticleer::PatternBank::numSections; ++s)
         state.names[static_cast<size_t> (s)] = getSectionName (s).toStdString();
@@ -573,6 +894,11 @@ void ChanticleerProcessor::applyEditState (const chanticleer::SongState& state)
 
     for (size_t p = 0; p < bank.patterns.size(); ++p)
         bank.patterns[p].setData (state.patterns[p]);
+    if (state.song != getSongPlan())
+    {
+        const juce::ScopedLock sl (planLock);
+        songPlan.set (state.song);
+    }
     setTempo (state.tempo);
     bank.metre.store (state.metre);
     for (int s = 0; s < chanticleer::PatternBank::numSections; ++s)
@@ -642,6 +968,7 @@ void ChanticleerProcessor::getStateInformation (juce::MemoryBlock& dest)
         obj->setProperty ("appearance", appearance.load());
         obj->setProperty ("quantize", quantize.load());
         obj->setProperty ("replace", replace.load());
+        obj->setProperty ("songMode", songMode.load());
     }
     const auto text = juce::JSON::toString (state, true);
     dest.replaceAll (text.toRawUTF8(), text.getNumBytesAsUTF8());
@@ -661,6 +988,8 @@ void ChanticleerProcessor::setStateInformation (const void* data, int size)
         setQuantize (static_cast<double> (state["quantize"]));
     if (state.hasProperty ("replace"))
         setReplace (static_cast<bool> (state["replace"]));
+    if (state.hasProperty ("songMode"))
+        setSongMode (static_cast<bool> (state["songMode"]));
     const juce::ScopedLock sl (songLock);
     const auto path = state["songFile"].toString();
     songFile = juce::File::isAbsolutePath (path) ? juce::File (path) : juce::File();

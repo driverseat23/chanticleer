@@ -4,6 +4,7 @@ add_library(chanticleer_core STATIC
     src/ClickGenerator.cpp
     src/DrumVoices.cpp
     src/PlayEffects.cpp
+    src/SongPlan.cpp
     src/StepSequencer.cpp
 )
 

@@ -14,14 +14,14 @@ can't read. The rules:
 - An older app refuses a newer song with a clear message, and changes nothing.
 - A damaged file is refused and changes nothing.
 
-## Version 2
+## Version 3
 
-Since v0.2. Eight sections in a fixed order, each with an A and a B variation.
+Since v0.2 step 4 (song mode). Version 2 is the same without `song` and `loop`. Eight sections in a fixed order, each with an A and a B variation.
 
 ```json
 {
   "format": "Chanticleer song",
-  "formatVersion": 2,
+  "formatVersion": 3,
   "kit": "a3-grey-cathedral",
   "tempo": 120.0,
   "swing": 0.5,
@@ -31,7 +31,14 @@ Since v0.2. Eight sections in a fixed order, each with an A and a B variation.
       "a": { "length": 32, "steps": { "kick": [[0, 100, 0], [8, 100, 1]] } },
       "b": { "length": 16, "steps": {} } }
   ],
-  "fill": { "length": 16, "steps": { "snare": [[12, 90, 0]] } }
+  "fill": { "length": 16, "steps": { "snare": [[12, 90, 0]] } },
+  "song": [
+    { "section": 0, "variation": "a", "bars": 4, "fillAtEnd": true },
+    { "section": 1, "variation": "b", "bars": 8, "tempo": 96.0, "mutes": ["hats"],
+      "effects": [500, 0], "fills": [[120, 128]],
+      "moves": [[16000, "mutes", []], [18500, "effects", 0, 0], [20250, "snare", 101]] }
+  ],
+  "loop": [0, 4, 0]
 }
 ```
 
@@ -48,6 +55,23 @@ Since v0.2. Eight sections in a fixed order, each with an A and a B variation.
 
 Pad ids the app doesn't know are skipped, so a song made with a bigger kit
 still opens.
+
+### Song blocks
+
+`song` is the song mode lane (S6): the blocks in playing order.
+
+| Field | Meaning | If missing |
+| --- | --- | --- |
+| `section`, `variation` | What plays: a position in `sections`, and `a` or `b` | first, `a` |
+| `bars` | 1 to 64 | 1 |
+| `fillAtEnd` | The last bar is the fill | no |
+| `tempo` | The block's own BPM | the song's |
+| `mutes` | Groups muted from its start: `kick`, `snare`, `hats`, `perc` | none |
+| `effects` | Space and grit at its start, in thousandths | dry |
+| `fills` | Fills played live: from and to, in steps of the block | none |
+| `moves` | Played live, in time order: a position in thousandths of a step, then `mutes` and the groups, `effects` with space and grit, or a pad and its velocity (1 to 127) | none |
+
+`loop` is the first bar, the bar after the last, and 1 when the loop is on.
 
 ## Version 1
 

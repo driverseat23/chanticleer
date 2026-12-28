@@ -25,6 +25,8 @@ juce::TextButton* findIn (juce::Component& parent, const juce::String& text)
 {
     for (auto* child : parent.getChildren())
     {
+        if (! child->isVisible())
+            continue; // only what a finger could press
         if (auto* button = dynamic_cast<juce::TextButton*> (child); button != nullptr && button->getButtonText() == text)
             return button;
         if (auto* found = findIn (*child, text))
@@ -483,14 +485,26 @@ int main()
         const auto processorOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
         auto& processor = *processorOwner;
         std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
-        for (const auto size : { juce::Point<int> (960, 600), juce::Point<int> (1240, 660), juce::Point<int> (1366, 768) })
+        for (const bool songView : { false, true })
+        for (const auto size : { juce::Point<int> (960, 600), juce::Point<int> (1199, 640), juce::Point<int> (1200, 660), juce::Point<int> (1240, 660), juce::Point<int> (1366, 768) })
         {
             processor.getPattern().setLength (64);
             editor->setSize (size.x, size.y);
+            if (songView != processor.isSongMode())
+                if (auto* song = findIn (*editor, "Song"))
+                    song->onClick();
             for (auto* child : editor->getChildren()) // the bar keys, as they show for four bars
-                if (child->getTitle().startsWith ("Bar "))
+                if (! songView && child->getTitle().startsWith ("Bar "))
                     child->setVisible (true);
             bool fits = true;
+            if (songView)
+                if (auto* lane = findIn (*editor, "Fill end"); lane != nullptr)
+                    for (auto* a : lane->getParentComponent()->getChildren())
+                    {
+                        fits = fits && a->getWidth() >= 40 && a->getHeight() >= 28 && a->getParentComponent()->getLocalBounds().contains (a->getBounds());
+                        for (auto* b : lane->getParentComponent()->getChildren())
+                            fits = fits && (a == b || ! a->getBounds().intersects (b->getBounds()));
+                    }
             for (auto* a : editor->getChildren())
             {
                 if (! a->isVisible() || dynamic_cast<juce::TextButton*> (a) == nullptr)
@@ -547,6 +561,114 @@ int main()
                 right = right && accents[i] - accents[i - 1] == accentSteps[metre];
             check (right, withBeat ? "the metronome follows the metre with the beat" : "the metronome follows the metre on its own");
         }
+    }
+
+    // Song mode (S6): Play plays the song and stops at its end; REC keeps a performance.
+    {
+        juce::ScopedJuceInitialiser_GUI gui;
+        const auto processorOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
+        auto& processor = *processorOwner;
+        std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
+        processor.prepareToPlay (48000.0, 480);
+        juce::AudioBuffer<float> buffer (2, 480);
+        auto runBlocks = [&] (int n) { for (int i = 0; i < n; ++i) processor.processBlock (buffer, midi); };
+        auto press = [&editor] (const char* text)
+        {
+            auto* b = findIn (*editor, text);
+            check (b != nullptr && b->isEnabled(), text);
+            if (b != nullptr && b->isEnabled())
+                b->onClick();
+        };
+        const int bar = 200; // blocks, at 120 BPM
+
+        processor.getPattern (0).set (12, 0, { 1.0f, false });
+        processor.getPattern (2).set (13, 0, { 1.0f, false });
+        processor.commitEdit();
+        press ("Song");
+        check (processor.isSongMode() && findIn (*editor, "Add") != nullptr, "the SONG key shows the lane");
+        press ("Add");
+        processor.queueSection (1);
+        press ("Add");
+        auto plan = processor.getSongPlan();
+        check (plan->getBlocks().size() == 2 && plan->getNumBars() == 8 && plan->getBlocks()[1].part == 2, "ADD adds the section picked");
+        press ("Fill end");
+        press ("Copy");
+        check (processor.getSongPlan()->getBlocks().size() == 3 && processor.getSongPlan()->getBlocks()[2].fillAtEnd, "COPY copies a block");
+        press ("Delete");
+        processor.undo();
+        check (processor.getSongPlan()->getBlocks().size() == 3, "undo brings a block back");
+        processor.redo();
+        check (processor.getSongPlan()->getBlocks().size() == 2, "and redo takes it away");
+
+        processor.setPlaying (true);
+        runBlocks (4 * bar + 1);
+        check (processor.isSongPlaying() && processor.getPlayingPart() == 2 && processor.getSongPosition() >= 4.0, "the song goes to its next block");
+        runBlocks (3 * bar);
+        check (processor.isFillPlaying(), "the block ends with its fill");
+        runBlocks (bar);
+        check (! processor.isPlaying(), "the song stops by itself at the end");
+        runBlocks (1);
+        processor.setSongLoop (true, 1, 2);
+        processor.setSongStart (1);
+        processor.setPlaying (true);
+        runBlocks (5 * bar);
+        check (processor.isPlaying() && processor.getSongPosition() < 2.01, "the loop goes round");
+        processor.setPlaying (false);
+        runBlocks (1);
+
+        // A performance: count-in, a section change, a mute, the effects pad, a pad.
+        const auto before = processor.getSongPlan();
+        processor.queueSection (0);
+        processor.setQuantize (1.0);
+        processor.setRecording (true);
+        check (processor.isPerforming() && ! processor.isClickRunning(), "REC in song mode records a performance");
+        runBlocks (bar);
+        runBlocks (bar / 2);
+        processor.queueSection (1);
+        processor.setGroupMuted (chanticleer::DrumFamily::kick, true);
+        runBlocks (bar);
+        processor.getEffects().setSpace (0.6f);
+        processor.playPad (processor.getKit()->findPad ("snare"), 0.8f);
+        runBlocks (bar / 4);
+        processor.getEffects().setSpace (0.0f);
+        const bool untouched = ! processor.getPattern (2).get (13, 8).isOn();
+        runBlocks (bar / 4 + 5);
+        processor.setRecording (false);
+        check (! processor.isPlaying(), "REC again ends it");
+        runBlocks (1);
+        processor.setGroupMuted (chanticleer::DrumFamily::kick, false);
+        check (processor.collectPerformance(), "the performance becomes the song");
+        plan = processor.getSongPlan();
+        const auto& blocks = plan->getBlocks();
+        check (blocks.size() == 2 && blocks[0].part == 0 && blocks[0].bars == 1 && blocks[1].part == 2 && blocks[1].bars == 1
+               && blocks[0].moves.size() == 1 && blocks[1].mutes == 1 && blocks[1].moves.size() == 3 && untouched, "with its sections, mutes, effects and hits");
+
+        // It plays by itself, moving the mutes, and leaves them as they were.
+        bool mutedInIt = false, spaceInIt = false;
+        processor.setPlaying (true);
+        for (int i = 0; i < 2 * bar + 3; ++i)
+        {
+            runBlocks (1);
+            mutedInIt = mutedInIt || processor.isGroupMuted (chanticleer::DrumFamily::kick);
+            spaceInIt = spaceInIt || processor.getEffects().getSpace() > 0.5f;
+        }
+        check (mutedInIt && spaceInIt && ! processor.isPlaying(), "the song repeats the mutes and the effects");
+        check (! processor.isGroupMuted (chanticleer::DrumFamily::kick) && processor.getEffects().getSpace() == 0.0f, "and puts them back after");
+
+        const auto reopenedOwner = std::make_unique<ChanticleerProcessor>(); // too big for the stack
+        auto& reopened = *reopenedOwner;
+        check (reopened.setSong (processor.getSong()).wasOk() && juce::JSON::toString (reopened.getSong()) == juce::JSON::toString (processor.getSong())
+               && reopened.getSongPlan()->getNumBars() == 2, "a saved song keeps its performance");
+        processor.undo();
+        check (processor.getSongPlan() == before, "undo brings the old song back");
+
+        // Opening another song while one is being recorded does not mix them up.
+        processor.setRecording (true);
+        runBlocks (3 * bar);
+        processor.newSong();
+        runBlocks (1);
+        check (! processor.collectPerformance() && processor.getSongPlan()->getBlocks().empty(), "a new song starts empty");
+        editor.reset();
     }
 
     // Bigger sections (S1, S4, S5, S8): the pattern editor, metres, variations and names.

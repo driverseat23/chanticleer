@@ -14,6 +14,9 @@
 namespace chanticleer
 {
 
+class SongPlan;
+class PerformanceRecorder;
+
 struct Step
 {
     float velocity = 0.0f; // 0 = off, otherwise 1/127 to 1
@@ -97,6 +100,12 @@ public:
         int offset;     // sample position in the block
         int pad;
         float velocity; // with the accent applied
+
+        // From a song's moves: a pad played live (never muted), a change of the mutes
+        // (pad = one bit per group) or of the effects pad (velocity = space, second = grit).
+        enum class Kind { step, played, mutes, effects };
+        Kind kind = Kind::step;
+        float second = 0.0f;
     };
 
     struct Beat
@@ -111,7 +120,7 @@ public:
 
     void prepare (double sampleRate) noexcept;
 
-    void setTempo (double bpm) noexcept;     // 40 to 240 (S4)
+    void setTempo (double bpm) noexcept;     // 40 to 240 (S4); a song block may have its own
     void setSwing (double amount) noexcept;  // 0.5 (straight) to 0.75 (S3)
     void setMetre (int index) noexcept;      // into metres (S4)
     double getTempo() const noexcept { return tempo; }
@@ -131,6 +140,21 @@ public:
     // It goes to the nearest step of the pattern that was playing then. The hit was
     // already heard, so the step does not sound again until the loop comes round.
     void recordHit (int pad, float velocity, double samplesAgo) noexcept;
+
+    // Song mode (S6). While a song is given, process (bank) plays its blocks from startBar
+    // after reset(), and the sections picked live wait. Give it before each process();
+    // it may be a newer one each time. Null: the sections, as before.
+    void setSong (const SongPlan* plan) noexcept { song = plan; }
+    void setSongStart (int bar) noexcept { songStart = bar; }
+    void setSongLoop (int fromBar, int toBar) noexcept { loopFrom = fromBar; loopTo = toBar; } // equal: no loop
+    bool hasSongEnded() const noexcept { return songEnded; }
+    double getSongPosition() const noexcept; // in bars, or -1 before the first
+
+    // Records a live performance: sections and fills as they play. The mutes, effects and
+    // pad hits come from recordMove, called after process(). Null: off.
+    void setPerformance (PerformanceRecorder* recorder) noexcept { performance = recorder; }
+    void recordMove (Event::Kind kind, int number, float a, float b, double samplesAgo) noexcept;
+    std::int64_t getNextStep() const noexcept { return nextStep; }
 
     // Blocks left in the count-in (4, 3, 2, 1 in 4/4), or 0 when it is over.
     int getCountInBeat() const noexcept;
@@ -167,6 +191,9 @@ private:
         int part;
         std::int64_t sectionStart;
         bool fill;
+        int songBar = -1;
+        std::int64_t barStart = 0;
+        bool newBar = false, ended = false; // of the song
     };
 
     struct LateHit
@@ -174,7 +201,12 @@ private:
         double time; // in steps
         int pad;
         float velocity;
+        Event::Kind kind = Event::Kind::step;
+        float second = 0.0f;
     };
+
+    void chooseFromSong (Choice& c, const PatternBank& bank, bool fillWanted) const noexcept;
+    void setTempoNow (double bpm, std::int64_t sample, double step) noexcept;
 
     double stepTime (std::int64_t step) const noexcept; // in steps, swing applied
     std::int64_t sampleAt (double time) const noexcept; // the sample where that time falls
@@ -185,7 +217,9 @@ private:
              Event* events, Beat* beats, int& numBeats, int maxBeats) noexcept;
 
     double sampleRate = 48000.0;
-    double tempo = 120.0;
+    double tempo = 120.0;      // in use
+    double wantedTempo = 120.0; // the song's
+    double blockTempo = 0.0;    // the song block's own, or 0
     double swing = 0.5;
     Metre metre = metres[0];
     std::int64_t sampleCount = 0;  // samples since Play
@@ -199,8 +233,18 @@ private:
     bool fillActive = false;
 
     std::uint32_t playedEarly = 0;  // pads of nextStep that already sounded, one bit each
-    std::array<LateHit, 64> lateHits {}; // hits of past steps still to come
+    std::array<LateHit, 256> lateHits {}; // hits of past steps still to come
     int numLateHits = 0;
+
+    // Song mode
+    const SongPlan* song = nullptr;
+    int songStart = 0, loopFrom = 0, loopTo = 0;
+    int songBar = -1;               // playing now
+    std::int64_t barStart = 0;      // the step where it began
+    bool songEnded = false;
+    int songMutes = 0;              // as last set by the song
+    float songSpace = 0.0f, songGrit = 0.0f;
+    PerformanceRecorder* performance = nullptr;
 
     // Recording
     struct PlayedStep { std::int64_t step = -1; int index = 0, stepInPattern = 0; };

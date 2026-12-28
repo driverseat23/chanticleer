@@ -1,4 +1,5 @@
 #include "chanticleer/StepSequencer.h"
+#include "chanticleer/SongPlan.h"
 
 #include <algorithm>
 #include <cmath>
@@ -70,12 +71,24 @@ void StepSequencer::prepare (double newSampleRate) noexcept
     reset();
 }
 
-void StepSequencer::setTempo (double bpm) noexcept { tempo = std::clamp (bpm, 40.0, 240.0); }
+void StepSequencer::setTempo (double bpm) noexcept
+{
+    wantedTempo = std::clamp (bpm, 40.0, 240.0);
+    if (song == nullptr || blockTempo <= 0.0)
+        tempo = wantedTempo;
+}
 void StepSequencer::setSwing (double amount) noexcept { swing = std::clamp (amount, 0.5, 0.75); }
 void StepSequencer::setMetre (int index) noexcept { metre = metres[static_cast<size_t> (std::clamp (index, 0, static_cast<int> (metres.size()) - 1))]; }
 
 void StepSequencer::reset (int countInSteps) noexcept
 {
+    tempo = wantedTempo;
+    blockTempo = 0.0;
+    songBar = -1;
+    barStart = 0;
+    songEnded = false;
+    songMutes = 0;
+    songSpace = songGrit = 0.0f;
     sampleCount = 0;
     anchorSample = 0;
     anchorStep = -static_cast<double> (countInSteps);
@@ -142,7 +155,11 @@ std::int64_t StepSequencer::sampleAt (double time) const noexcept
 StepSequencer::Choice StepSequencer::choose (const StepPattern* single, const PatternBank* bank, bool fillTapped) const noexcept
 {
     Choice c { single, 0, 0, playingPart, sectionStart, fillActive };
-    if (bank != nullptr)
+    if (bank != nullptr && song != nullptr)
+    {
+        chooseFromSong (c, *bank, bank->fillHeld.load (std::memory_order_relaxed) || fillTapped);
+    }
+    else if (bank != nullptr)
     {
         const bool fillHeld = bank->fillHeld.load (std::memory_order_relaxed);
         if ((nextStep - sectionStart) % metre.stepsPerBar == 0) // the bar line
@@ -165,6 +182,86 @@ StepSequencer::Choice StepSequencer::choose (const StepPattern* single, const Pa
     }
     c.stepInPattern = static_cast<int> ((nextStep - c.sectionStart) % c.pattern->getLength());
     return c;
+}
+
+void StepSequencer::chooseFromSong (Choice& c, const PatternBank& bank, bool fillWanted) const noexcept
+{
+    const int numBars = song->getNumBars();
+    c.songBar = songBar;
+    c.barStart = barStart;
+    c.newBar = songBar < 0 || nextStep - barStart >= metre.stepsPerBar;
+    if (c.newBar)
+    {
+        // An edit while it plays may have made the song shorter than the loop.
+        const int to = std::min (loopTo, numBars);
+        c.songBar = songBar < 0 ? songStart : songBar + 1;
+        if (songBar >= 0 && c.songBar == to && loopFrom >= 0 && loopFrom < to)
+            c.songBar = loopFrom;
+        c.barStart = nextStep;
+        c.fill = false;
+        c.ended = c.songBar < 0 || c.songBar >= numBars;
+    }
+
+    if (c.songBar >= 0 && c.songBar < numBars)
+    {
+        const auto place = song->locate (c.songBar);
+        const auto& block = song->getBlocks()[static_cast<size_t> (place.block)];
+        if (c.newBar)
+        {
+            c.part = std::clamp (block.part, 0, PatternBank::numParts - 1);
+            c.sectionStart = nextStep - static_cast<std::int64_t> (place.barInBlock) * metre.stepsPerBar;
+        }
+        const int step = place.barInBlock * metre.stepsPerBar + static_cast<int> (nextStep - c.barStart);
+        if (block.fillAtEnd && place.barInBlock == block.bars - 1)
+            c.fill = true;
+        for (const auto& f : block.fills)
+            if (step >= f.from && step < f.to)
+                c.fill = true;
+    }
+    if (fillWanted)
+        c.fill = true;
+
+    c.index = c.fill ? PatternBank::fill : c.part;
+    c.pattern = &bank.patterns[static_cast<size_t> (c.index)];
+}
+
+double StepSequencer::getSongPosition() const noexcept
+{
+    if (songBar < 0)
+        return -1.0;
+    return songBar + std::clamp (static_cast<double> (nextStep - 1 - barStart) / metre.stepsPerBar, 0.0, 1.0);
+}
+
+void StepSequencer::setTempoNow (double bpm, std::int64_t sample, double step) noexcept
+{
+    anchorSample = sample;
+    anchorStep = step;
+    anchorTempo = tempo = bpm;
+}
+
+void StepSequencer::recordMove (Event::Kind kind, int number, float a, float b, double samplesAgo) noexcept
+{
+    if (performance == nullptr || nextStep <= 0)
+        return;
+
+    const double time = anchorStep + (static_cast<double> (sampleCount - anchorSample) - samplesAgo) / getSamplesPerStep();
+    const bool isHit = kind == Event::Kind::played;
+    if (isHit && time < -0.5)
+        return; // in the count-in
+
+    // Between which two steps, and how far, with swing.
+    auto step = static_cast<std::int64_t> (std::floor (time));
+    if (stepTime (step) > time)
+        --step;
+    double position = static_cast<double> (step) + (time - stepTime (step)) / (stepTime (step + 1) - stepTime (step));
+    if (isHit)
+        position += (std::round (position) - position) * quantize;
+    position = std::max (0.0, position);
+    step = static_cast<std::int64_t> (std::floor (position));
+
+    using Kind = PerformanceRecorder::Kind;
+    performance->add (step, position - static_cast<double> (step),
+                      isHit ? Kind::hit : kind == Event::Kind::mutes ? Kind::mutes : Kind::effects, number, a, b);
 }
 
 bool StepSequencer::willBeWiped (const Choice& c) const noexcept
@@ -193,6 +290,9 @@ int StepSequencer::run (const StepPattern* single, const PatternBank* bank, int 
         anchorSample = sampleCount;
         anchorTempo = tempo;
     }
+
+    if (songEnded)
+        return 0;
 
     const std::int64_t blockEnd = sampleCount + numSamples;
     int count = 0;
@@ -224,7 +324,7 @@ int StepSequencer::run (const StepPattern* single, const PatternBank* bank, int 
         if (nextStep >= 0 && sampleAt (tickTime - 0.5) < blockEnd)
         {
             const auto c = choose (single, bank, bank != nullptr && bank->fillTapped.load (std::memory_order_relaxed));
-            if (! willBeWiped (c))
+            if (! c.ended && ! willBeWiped (c))
                 for (int pad = 0; pad < StepPattern::numPads; ++pad)
                 {
                     if ((playedEarly & (1u << pad)) != 0)
@@ -245,7 +345,9 @@ int StepSequencer::run (const StepPattern* single, const PatternBank* bank, int 
         {
             if (lateSample >= blockEnd)
                 break;
-            play (offsetOf (lateSample), lateHits[static_cast<size_t> (late)].pad, lateHits[static_cast<size_t> (late)].velocity);
+            const auto& hit = lateHits[static_cast<size_t> (late)];
+            if (count < maxEventsPerBlock)
+                events[count++] = { offsetOf (lateSample), hit.pad, hit.velocity, hit.kind, hit.second };
             lateHits[static_cast<size_t> (late)] = lateHits[static_cast<size_t> (--numLateHits)];
             continue;
         }
@@ -274,12 +376,94 @@ int StepSequencer::run (const StepPattern* single, const PatternBank* bank, int 
         else
         {
             const auto c = choose (single, bank, bank != nullptr && bank->fillTapped.exchange (false, std::memory_order_relaxed));
+            if (c.ended)
+            {
+                songEnded = true;
+                break;
+            }
+            if (performance != nullptr)
+            {
+                using Kind = PerformanceRecorder::Kind;
+                if (nextStep == 0 || c.part != playingPart)
+                    performance->add (nextStep, 0.0, Kind::part, c.part);
+                if (c.fill != (nextStep > 0 && fillActive))
+                    performance->add (nextStep, 0.0, c.fill ? Kind::fillOn : Kind::fillOff);
+            }
+            songBar = c.songBar;
+            barStart = c.barStart;
             playingPart = c.part;
             sectionStart = c.sectionStart;
             fillActive = c.fill;
             click (nextStep - sectionStart);
             currentStep = c.stepInPattern;
             played[static_cast<size_t> (nextStep) % played.size()] = { nextStep, c.index, c.stepInPattern };
+
+            if (song != nullptr && c.songBar >= 0 && c.songBar < song->getNumBars())
+            {
+                const auto place = song->locate (c.songBar);
+                const auto& block = song->getBlocks()[static_cast<size_t> (place.block)];
+                const int step = place.barInBlock * metre.stepsPerBar + static_cast<int> (nextStep - c.barStart);
+                if (c.newBar)
+                {
+                    blockTempo = block.tempo;
+                    if (const double bpm = blockTempo > 0.0 ? std::clamp (blockTempo, 40.0, 240.0) : wantedTempo; bpm != tempo)
+                        setTempoNow (bpm, tickSample, tickTime);
+
+                    // The mutes and effects as they are here, also after a jump or an edit.
+                    int mutes = block.mutes;
+                    float space = block.space, grit = block.grit;
+                    for (const auto& m : block.moves)
+                    {
+                        if (m.at > step)
+                            break;
+                        if (m.kind == SongMove::Kind::mutes)
+                            mutes = m.number;
+                        else if (m.kind == SongMove::Kind::effects)
+                        {
+                            space = m.a;
+                            grit = m.b;
+                        }
+                    }
+                    if (mutes != songMutes && count < maxEventsPerBlock)
+                        events[count++] = { offset, mutes, 0.0f, Event::Kind::mutes, 0.0f };
+                    if ((space != songSpace || grit != songGrit) && count < maxEventsPerBlock)
+                        events[count++] = { offset, 0, space, Event::Kind::effects, grit };
+                    songMutes = mutes;
+                    songSpace = space;
+                    songGrit = grit;
+                }
+
+                // The moves from here to the next step.
+                const double gap = stepTime (nextStep + 1) - tickTime;
+                auto m = std::lower_bound (block.moves.begin(), block.moves.end(), static_cast<double> (step),
+                                           [] (const SongMove& move, double at) { return move.at < at; });
+                for (; m != block.moves.end() && m->at < step + 1; ++m)
+                {
+                    const double time = tickTime + (m->at - step) * gap;
+                    const bool now = m->at <= step;
+                    if (m->kind == SongMove::Kind::hit)
+                    {
+                        if (numLateHits < static_cast<int> (lateHits.size()))
+                            lateHits[static_cast<size_t> (numLateHits++)] = { time, m->number, m->a, Event::Kind::played, 0.0f };
+                        continue;
+                    }
+                    const bool isMutes = m->kind == SongMove::Kind::mutes;
+                    if (isMutes)
+                        songMutes = m->number;
+                    else
+                    {
+                        songSpace = m->a;
+                        songGrit = m->b;
+                    }
+                    if (now && c.newBar)
+                        continue; // sent above
+                    const auto kind = isMutes ? Event::Kind::mutes : Event::Kind::effects;
+                    if (now && count < maxEventsPerBlock)
+                        events[count++] = { offset, m->number, m->a, kind, m->b };
+                    else if (! now && numLateHits < static_cast<int> (lateHits.size()))
+                        lateHits[static_cast<size_t> (numLateHits++)] = { time, m->number, m->a, kind, m->b };
+                }
+            }
 
             if (willBeWiped (c))
                 wipe (c);

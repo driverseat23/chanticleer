@@ -4,6 +4,7 @@
 // (about 70 KB), so undo always brings back exactly what was there, whatever kind
 // of edit it was. Used off the audio thread only: it allocates memory.
 
+#include "chanticleer/SongPlan.h"
 #include "chanticleer/StepSequencer.h"
 
 #include <array>
@@ -20,6 +21,7 @@ struct SongState
 {
     std::vector<PatternData> patterns = std::vector<PatternData> (PatternBank::numPatterns);
     std::array<std::string, PatternBank::numSections> names;
+    std::shared_ptr<const SongPlan> song; // every edit of the song makes a new one, so comparing the pointer is enough
     int metre = 0;
     double tempo = 120.0;
     double swing = 0.5;

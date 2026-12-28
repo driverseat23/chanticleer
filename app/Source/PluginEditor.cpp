@@ -569,7 +569,7 @@ public:
         g.drawText ("GRIT", labels, juce::Justification::bottomRight);
         g.drawText ("DRY", labels, juce::Justification::bottomLeft);
 
-        if (touch)
+        if (touch || ghost)
         {
             const auto dot = juce::Rectangle<float> (24.0f, 24.0f).withCentre (position);
             g.setColour (theme (C::accent));
@@ -586,6 +586,23 @@ public:
     {
         if (! latched)
             release();
+    }
+
+    // While a song moves the effects, the pad shows where they are.
+    void followSong()
+    {
+        if (touch)
+            return;
+        const auto r = getLocalBounds().toFloat();
+        const float space = processor.getEffects().getSpace(), grit = processor.getEffects().getGrit();
+        const bool on = processor.isSongPlaying() && (space > 0.0f || grit > 0.0f);
+        const juce::Point<float> at (r.getX() + grit * r.getWidth(), r.getBottom() - space * r.getHeight());
+        if (on != ghost || (on && at != position))
+        {
+            ghost = on;
+            position = at;
+            repaint();
+        }
     }
 
     // LATCH: on keeps the effect where the finger leaves it; off goes back to dry.
@@ -618,7 +635,7 @@ private:
     ChanticleerProcessor& processor;
     const Theme& theme;
     juce::Point<float> position;
-    bool touch = false, latched = false;
+    bool touch = false, latched = false, ghost = false;
 };
 
 //==============================================================================
@@ -897,6 +914,564 @@ private:
 };
 
 //==============================================================================
+// The song lane (M2, S6): the song as a row of blocks. Tap a block to pick it, drag it
+// to move it. On the ruler above, tap a bar to start there, or drag to loop those bars.
+// The keys below change the block picked.
+class ChanticleerEditor::SongLane final : public juce::Component, private juce::Timer
+{
+public:
+    SongLane (ChanticleerProcessor& p, const Theme& t) : processor (p), theme (t)
+    {
+        auto key = [this] (juce::TextButton& b, const juce::String& label, const juce::String& title, std::function<void()> action)
+        {
+            b.setButtonText (label);
+            b.setTitle (title);
+            b.onClick = std::move (action);
+            keyOnly (b);
+            HardwareLookAndFeel::setSmallText (b);
+            addAndMakeVisible (b);
+        };
+        key (barsLess, "-", "Fewer bars", [this] { changeBars (-1); });
+        key (barsMore, "+", "More bars", [this] { changeBars (1); });
+        key (tempoLess, "-", "Block tempo down", [this] { changeTempo (-1.0); });
+        key (tempoMore, "+", "Block tempo up", [this] { changeTempo (1.0); });
+        key (tempoOwn, "Song", "Block tempo; tap for the song's tempo", [this] { edit ([] (auto& b) { b.tempo = 0.0; }); });
+        for (auto* b : { &barsLess, &barsMore, &tempoLess, &tempoMore })
+            b->setRepeatSpeed (400, 120);
+        key (fillKey, "Fill end", "End the block with a fill", [this] { edit ([] (auto& b) { b.fillAtEnd = ! b.fillAtEnd; }); });
+        for (size_t i = 0; i < mutes.size(); ++i)
+            key (mutes[i], muteNames[i], juce::String ("Mute ") + muteNames[i] + " in this block", [this, i]
+            {
+                // For the whole block: a recorded change of this mute goes too.
+                edit ([i] (auto& b)
+                {
+                    const int bit = 1 << i;
+                    const bool on = (b.mutes & bit) == 0;
+                    b.mutes = on ? b.mutes | bit : b.mutes & ~bit;
+                    for (auto& m : b.moves)
+                        if (m.kind == chanticleer::SongMove::Kind::mutes)
+                            m.number = on ? m.number | bit : m.number & ~bit;
+                });
+            });
+        key (copyKey, "Copy", "Copy the block after itself", [this]
+        {
+            auto blocks = processor.getSongPlan()->getBlocks();
+            if (! hasPicked() || blocks.size() >= static_cast<size_t> (chanticleer::SongPlan::maxBlocks))
+                return;
+            const auto copied = blocks[static_cast<size_t> (picked)];
+            blocks.insert (blocks.begin() + picked + 1, copied);
+            ++picked;
+            setBlocks (std::move (blocks));
+        });
+        key (deleteKey, "Delete", "Delete the block", [this]
+        {
+            auto blocks = processor.getSongPlan()->getBlocks();
+            if (! hasPicked())
+                return;
+            blocks.erase (blocks.begin() + picked);
+            picked = juce::jmin (picked, static_cast<int> (blocks.size()) - 1);
+            setBlocks (std::move (blocks));
+        });
+        key (dryKey, "Clear moves", "Clear the block's recorded moves", [this]
+        {
+            edit ([] (auto& b) { b.moves.clear(); b.fills.clear(); b.space = b.grit = 0.0f; });
+        });
+        keyOnly (*this);
+        refresh();
+        startTimerHz (30);
+    }
+
+    std::function<void()> onChange;
+    std::function<juce::String (int)> getPartName;
+
+    // ADD: the section picked above, after the block picked, for as long as its pattern
+    // or four bars.
+    void addBlock()
+    {
+        auto blocks = processor.getSongPlan()->getBlocks();
+        if (blocks.size() >= static_cast<size_t> (chanticleer::SongPlan::maxBlocks))
+            return;
+        chanticleer::SongBlock block;
+        block.part = processor.getQueuedPart();
+        block.bars = 4;
+        const int at = hasPicked() ? picked + 1 : static_cast<int> (blocks.size());
+        blocks.insert (blocks.begin() + at, block);
+        picked = at;
+        setBlocks (std::move (blocks));
+        reveal (picked);
+    }
+
+    // After any change of the song, here or by undo.
+    void refresh()
+    {
+        const auto plan = processor.getSongPlan();
+        const auto& blocks = plan->getBlocks();
+        picked = juce::jlimit (-1, static_cast<int> (blocks.size()) - 1, picked);
+        const bool any = hasPicked();
+        for (auto* c : getChildren())
+            c->setEnabled (any);
+        if (any)
+        {
+            const auto& b = blocks[static_cast<size_t> (picked)];
+            barsLess.setEnabled (b.bars > 1);
+            barsMore.setEnabled (b.bars < chanticleer::SongBlock::maxBars);
+            tempoOwn.setButtonText (b.tempo > 0.0 ? juce::String (juce::roundToInt (b.tempo)) + " BPM" : juce::String ("Song BPM"));
+            tempoOwn.setToggleState (b.tempo > 0.0, juce::dontSendNotification);
+            fillKey.setToggleState (b.fillAtEnd, juce::dontSendNotification);
+            for (size_t i = 0; i < mutes.size(); ++i)
+                mutes[i].setToggleState ((b.mutes & (1 << i)) != 0, juce::dontSendNotification);
+            dryKey.setEnabled (b.hasMoves());
+        }
+        repaint();
+    }
+
+    void songOpened()
+    {
+        picked = -1;
+        scroll = 0;
+        refresh();
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto plan = processor.getSongPlan();
+        const auto& blocks = plan->getBlocks();
+        const float radius = static_cast<float> (design::radius_sm);
+        drawWell (g, theme, lane.toFloat().expanded (2.0f), theme (C::well), static_cast<float> (design::radius_md));
+
+        if (processor.isPerforming())
+        {
+            g.setColour (theme (C::rec_well));
+            g.fillRoundedRectangle (lane.toFloat(), radius);
+            g.setColour (theme (C::rec));
+            g.drawRoundedRectangle (lane.toFloat().reduced (1.0f), radius, 2.0f);
+            const double at = processor.getSongPosition();
+            message (g, at < 0.0 ? juce::String ("Get ready") : "Recording your performance " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7 bar ")) + juce::String (static_cast<int> (at) + 1));
+            return;
+        }
+        if (blocks.empty())
+        {
+            message (g, "Press REC to play a song live, or pick a section and press ADD");
+            return;
+        }
+
+        const auto edges = getEdges();
+        const double now = processor.isSongPlaying() ? processor.getSongPosition() : -1.0;
+        juce::Graphics::ScopedSaveState clip (g);
+        g.reduceClipRegion (ruler.getUnion (lane));
+
+        // Ruler: the loop, the bar where each block starts, and where Play starts.
+        const int bars = plan->getNumBars();
+        const int from = juce::jmin (processor.getSongLoopFrom(), bars), to = juce::jmin (processor.getSongLoopTo(), bars);
+        if (to > from)
+        {
+            const int x1 = xAt (from, edges, *plan), x2 = xAt (to, edges, *plan);
+            g.setColour (processor.isSongLoopOn() ? theme (C::accent) : theme (C::line));
+            g.fillRoundedRectangle (juce::Rectangle<int> (x1, ruler.getY() + 2, x2 - x1, ruler.getHeight() - 6).toFloat(), radius);
+        }
+        g.setFont (Theme::lcd (12.0f));
+        for (size_t i = 0; i < blocks.size(); ++i)
+        {
+            const int x = edges[i], bar = plan->getStartBar (static_cast<int> (i));
+            const bool onLoop = processor.isSongLoopOn() && bar >= from && bar < to;
+            g.setColour (theme (onLoop ? C::on_key : C::ink_muted));
+            g.fillRect (x, ruler.getBottom() - 8, 1, 6);
+            g.drawText (juce::String (bar + 1), x + 4, ruler.getY(), 40, ruler.getHeight() - 4, juce::Justification::centredLeft);
+        }
+        {
+            const auto x = static_cast<float> (xAt (juce::jmin (processor.getSongStart(), bars), edges, *plan));
+            juce::Path flag;
+            const auto y = static_cast<float> (ruler.getBottom());
+            flag.addTriangle (x, y - 12.0f, x + 9.0f, y - 6.0f, x, y);
+            g.setColour (theme (C::playhead));
+            g.fillPath (flag);
+        }
+
+        for (size_t i = 0; i < blocks.size(); ++i)
+            if (! (dragging && static_cast<int> (i) == picked))
+                drawBlock (g, blocks[i], boundsOf (static_cast<int> (i), edges), static_cast<int> (i) == picked,
+                           now >= 0.0 && now < bars && plan->locate (static_cast<int> (now)).block == static_cast<int> (i));
+
+        if (dragging && hasPicked())
+        {
+            const int target = insertionAt (dragX, edges);
+            g.setColour (theme (C::accent));
+            g.fillRect (edges[static_cast<size_t> (target)] - 3, lane.getY(), 4, lane.getHeight());
+            drawBlock (g, blocks[static_cast<size_t> (picked)], boundsOf (picked, edges).translated (dragX - pressX, 0), true, false);
+        }
+        if (now >= 0.0)
+        {
+            g.setColour (theme (C::playhead));
+            g.fillRect (xAt (now, edges, *plan) - 1, ruler.getY(), 2, lane.getBottom() - ruler.getY());
+        }
+
+        // More song to the sides
+        for (const bool right : { false, true })
+        {
+            if (! canScroll (right))
+                continue;
+            const auto r = arrowBounds (right).toFloat().reduced (1.0f);
+            g.setColour (theme (C::key));
+            g.fillRoundedRectangle (r, radius);
+            g.setColour (theme (C::edge));
+            g.drawRoundedRectangle (r, radius, 1.0f);
+            const auto c = r.getCentre();
+            const float d = right ? 5.0f : -5.0f;
+            juce::Path arrow;
+            arrow.addTriangle (c.x - d, c.y - 6.0f, c.x + d, c.y, c.x - d, c.y + 6.0f);
+            g.setColour (theme (C::ink));
+            g.fillPath (arrow);
+        }
+
+        g.setColour (theme (C::ink_muted));
+    }
+
+    void paintOverChildren (juce::Graphics& g) override
+    {
+        const auto plan = processor.getSongPlan();
+        drawLcd (g, theme, barsLcd.toFloat());
+        g.setColour (theme (C::lcd_ink));
+        g.setFont (Theme::lcd (14.0f));
+        if (hasPicked())
+        {
+            const int bars = plan->getBlocks()[static_cast<size_t> (picked)].bars;
+            g.drawFittedText (juce::String (bars) + (bars == 1 ? " bar" : " bars"), barsLcd.reduced (3, 0), juce::Justification::centred, 1, 0.8f);
+        }
+    }
+
+    void resized() override
+    {
+        auto r = getLocalBounds();
+        ruler = r.removeFromTop (26);
+        const int keyRow = juce::jlimit (38, 48, r.getHeight() / 3);
+        auto keys = r.removeFromBottom (keyRow);
+        r.removeFromBottom (8);
+        lane = r.reduced (2, 2);
+        lane = lane.withHeight (juce::jmin (lane.getHeight(), 110));
+        ruler = ruler.withX (lane.getX()).withWidth (lane.getWidth());
+
+        const bool roomy = getWidth() >= 1080;
+        const int gap = 4, group = roomy ? 16 : 8;
+        auto place = [&keys] (juce::Component& c, int w, int after)
+        {
+            c.setBounds (keys.removeFromLeft (w));
+            keys.removeFromLeft (after);
+        };
+        place (barsLess, 40, gap);
+        barsLcd = keys.removeFromLeft (64);
+        keys.removeFromLeft (gap);
+        place (barsMore, 40, group);
+        place (tempoLess, 40, gap);
+        place (tempoOwn, roomy ? 76 : 64, gap);
+        place (tempoMore, 40, group);
+        place (fillKey, roomy ? 72 : 56, group);
+        for (size_t i = 0; i < mutes.size(); ++i)
+            place (mutes[i], roomy ? 64 : 52, i + 1 < mutes.size() ? gap : group);
+        const int w = juce::jmin (96, (keys.getWidth() - 2 * gap) / 3);
+        place (copyKey, w, gap);
+        place (deleteKey, w, gap);
+        place (dryKey, w, 0);
+    }
+
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (press != Press::none || processor.isPerforming())
+            return; // one finger at a time
+        const auto pos = e.getPosition();
+        const auto plan = processor.getSongPlan();
+        if (plan->getBlocks().empty())
+            return;
+        source = e.source.getIndex();
+        pressX = dragX = pos.x;
+        dragging = false;
+
+        for (const bool right : { false, true })
+            if (canScroll (right) && arrowBounds (right).contains (pos))
+            {
+                scrollBy (right ? lane.getWidth() / 2 : -lane.getWidth() / 2);
+                return;
+            }
+        const auto edges = getEdges();
+        if (ruler.contains (pos))
+        {
+            press = Press::ruler;
+            pressBar = barAt (pos.x, edges, *plan);
+            return;
+        }
+        if (! lane.contains (pos))
+            return;
+        for (int i = 0; i < static_cast<int> (plan->getBlocks().size()); ++i)
+            if (pos.x >= edges[static_cast<size_t> (i)] && pos.x < edges[static_cast<size_t> (i) + 1])
+            {
+                press = Press::block;
+                picked = i;
+                // Its steps are ready behind the SONG key, and ADD adds more of it.
+                const int part = plan->getBlocks()[static_cast<size_t> (i)].part;
+                if (processor.isPlaying())
+                    processor.showPattern (part);
+                else
+                    processor.queuePart (part);
+                refresh();
+                if (onChange)
+                    onChange();
+                return;
+            }
+    }
+
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        if (press == Press::none || e.source.getIndex() != source)
+            return;
+        dragX = e.getPosition().x;
+        if (std::abs (dragX - pressX) > 8)
+            dragging = true;
+        if (dragging && press == Press::ruler)
+        {
+            const int bar = barAt (dragX, getEdges(), *processor.getSongPlan());
+            processor.setSongLoop (true, juce::jmin (pressBar, bar), juce::jmax (pressBar, bar) + 1);
+            if (onChange)
+                onChange();
+        }
+        repaint();
+    }
+
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        if (press == Press::none || e.source.getIndex() != source)
+            return;
+        const bool moved = dragging;
+        const auto was = press;
+        press = Press::none;
+        dragging = false;
+        if (was == Press::ruler && ! moved)
+            processor.setSongStart (pressBar);
+        if (was == Press::block && moved && hasPicked())
+        {
+            auto blocks = processor.getSongPlan()->getBlocks();
+            int target = juce::jmin (insertionAt (dragX, getEdges()), static_cast<int> (blocks.size()));
+            if (target > picked)
+                --target;
+            if (target != picked)
+            {
+                const auto block = blocks[static_cast<size_t> (picked)];
+                blocks.erase (blocks.begin() + picked);
+                blocks.insert (blocks.begin() + target, block);
+                picked = target;
+                setBlocks (std::move (blocks));
+            }
+        }
+        repaint();
+    }
+
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& wheel) override
+    {
+        scrollBy (juce::roundToInt (-(wheel.deltaY + wheel.deltaX) * 300.0f));
+    }
+
+private:
+    enum class Press { none, ruler, block };
+
+    bool hasPicked() const { return picked >= 0 && picked < static_cast<int> (processor.getSongPlan()->getBlocks().size()); }
+
+    template <typename Change>
+    void edit (Change change)
+    {
+        if (! hasPicked())
+            return;
+        auto blocks = processor.getSongPlan()->getBlocks();
+        change (blocks[static_cast<size_t> (picked)]);
+        setBlocks (std::move (blocks));
+    }
+
+    void setBlocks (std::vector<chanticleer::SongBlock> blocks)
+    {
+        processor.setSongBlocks (std::move (blocks));
+        processor.commitEdit();
+        scrollBy (0);
+        refresh();
+        if (onChange)
+            onChange();
+    }
+
+    // One more or one fewer time through the block's pattern.
+    void changeBars (int direction)
+    {
+        edit ([this, direction] (auto& b)
+        {
+            const int perBar = processor.getStepsPerBar();
+            const int once = juce::jmax (1, (processor.getPattern (b.part).getLength() + perBar - 1) / perBar);
+            if (direction > 0)
+                b.bars = juce::jmin (chanticleer::SongBlock::maxBars, (b.bars / once + 1) * once);
+            else
+                b.bars = b.bars > once ? ((b.bars - 1) / once) * once : juce::jmax (1, b.bars - 1);
+        });
+    }
+
+    void changeTempo (double by)
+    {
+        edit ([this, by] (auto& b) { b.tempo = juce::jlimit (40.0, 240.0, std::round (b.tempo > 0.0 ? b.tempo : processor.getTempo()) + by); });
+    }
+
+    void message (juce::Graphics& g, const juce::String& text) const
+    {
+        g.setColour (theme (C::ink));
+        g.setFont (Theme::body (16.0f));
+        g.drawFittedText (text, lane.reduced (12, 0), juce::Justification::centred, 2, 0.9f);
+    }
+
+    // The left side of every block, and the right side of the last. As wide as its bars
+    // when the song fits, but never too narrow for a finger.
+    std::vector<int> getEdges() const
+    {
+        const auto plan = processor.getSongPlan();
+        const auto& blocks = plan->getBlocks();
+        const double perBar = juce::jmin (48.0, static_cast<double> (lane.getWidth()) / juce::jmax (1, plan->getNumBars()));
+        std::vector<int> edges { lane.getX() - scroll };
+        for (const auto& b : blocks)
+            edges.push_back (edges.back() + juce::jmax (60, static_cast<int> (b.bars * perBar)));
+        return edges;
+    }
+
+    juce::Rectangle<int> boundsOf (int i, const std::vector<int>& edges) const
+    {
+        const int x = edges[static_cast<size_t> (i)];
+        return { x, lane.getY(), edges[static_cast<size_t> (i) + 1] - x - 3, lane.getHeight() };
+    }
+
+    int xAt (double bar, const std::vector<int>& edges, const chanticleer::SongPlan& plan) const
+    {
+        if (bar >= plan.getNumBars())
+            return edges.back() - 2;
+        const auto place = plan.locate (static_cast<int> (bar));
+        const auto i = static_cast<size_t> (place.block);
+        const double part = (place.barInBlock + bar - std::floor (bar)) / plan.getBlocks()[i].bars;
+        return edges[i] + static_cast<int> (part * (edges[i + 1] - edges[i]));
+    }
+
+    int barAt (int x, const std::vector<int>& edges, const chanticleer::SongPlan& plan) const
+    {
+        for (size_t i = 0; i + 1 < edges.size(); ++i)
+            if (x < edges[i + 1])
+            {
+                const int bars = plan.getBlocks()[i].bars;
+                const int inside = static_cast<int> (static_cast<double> (juce::jmax (0, x - edges[i])) * bars / (edges[i + 1] - edges[i]));
+                return plan.getStartBar (static_cast<int> (i)) + juce::jmin (bars - 1, inside);
+            }
+        return plan.getNumBars() - 1;
+    }
+
+    int insertionAt (int x, const std::vector<int>& edges) const
+    {
+        int at = 0;
+        while (at + 1 < static_cast<int> (edges.size()) && x > (edges[static_cast<size_t> (at)] + edges[static_cast<size_t> (at) + 1]) / 2)
+            ++at;
+        return at;
+    }
+
+    int contentWidth() const
+    {
+        const auto edges = getEdges();
+        return edges.back() - edges.front();
+    }
+    bool canScroll (bool right) const { return right ? scroll < contentWidth() - lane.getWidth() : scroll > 0; }
+    juce::Rectangle<int> arrowBounds (bool right) const
+    {
+        const auto r = ruler.withTrimmedBottom (2);
+        return right ? r.withLeft (r.getRight() - 48) : r.withWidth (48);
+    }
+    void scrollBy (int by)
+    {
+        scroll = juce::jlimit (0, juce::jmax (0, contentWidth() - lane.getWidth()), scroll + by);
+        repaint();
+    }
+    void reveal (int block)
+    {
+        const auto r = boundsOf (block, getEdges());
+        if (r.getX() < lane.getX())
+            scrollBy (r.getX() - lane.getX());
+        else if (r.getRight() > lane.getRight())
+            scrollBy (r.getRight() - lane.getRight() + 4);
+    }
+
+    void drawBlock (juce::Graphics& g, const chanticleer::SongBlock& b, juce::Rectangle<int> bounds, bool isPicked, bool isPlaying) const
+    {
+        const auto r = bounds.toFloat().reduced (0.5f);
+        const float radius = static_cast<float> (design::radius_sm);
+        g.setColour (theme (isPicked ? C::select : C::key));
+        g.fillRoundedRectangle (r, radius);
+        g.setColour (theme (isPicked ? C::ink : C::edge));
+        g.drawRoundedRectangle (r, radius, isPicked ? 2.0f : 1.0f);
+
+        juce::Graphics::ScopedSaveState clip (g);
+        g.reduceClipRegion (bounds);
+        auto text = bounds.reduced (7, 5);
+        if (isPlaying)
+        {
+            g.setColour (theme (C::accent));
+            g.fillEllipse (static_cast<float> (text.getRight() - 8), static_cast<float> (text.getY()), 8.0f, 8.0f);
+        }
+        g.setColour (theme (C::ink));
+        g.setFont (Theme::label (14.0f, true));
+        g.drawFittedText (getPartName ? getPartName (b.part).toUpperCase() : juce::String(), text.removeFromTop (18), juce::Justification::centredLeft, 1, 0.7f);
+
+        // What else happens in it.
+        juce::String info;
+        info << b.bars << (b.bars == 1 ? " bar" : " bars");
+        juce::StringArray extras;
+        if (b.fillAtEnd || ! b.fills.empty())
+            extras.add ("fill");
+        if (b.mutes != 0)
+            extras.add ("mute");
+        if (! b.moves.empty())
+            extras.add ("live");
+        if (b.tempo > 0.0)
+            extras.add (juce::String (juce::roundToInt (b.tempo)));
+        g.setFont (Theme::lcd (12.0f));
+        g.setColour (theme (C::ink_muted));
+        g.drawFittedText (info, text.removeFromTop (15), juce::Justification::centredLeft, 1, 0.8f);
+        if (text.getHeight() >= 12)
+            g.drawFittedText (extras.joinIntoString (" "), text.removeFromTop (30), juce::Justification::topLeft, 2, 0.8f);
+    }
+
+    void timerCallback() override
+    {
+        if (! isVisible())
+            return;
+        if (dragging && press == Press::block) // near the sides, the lane moves along
+        {
+            if (dragX < lane.getX() + 40)
+                scrollBy (-12);
+            else if (dragX > lane.getRight() - 40)
+                scrollBy (12);
+        }
+        const double now = processor.getSongPosition();
+        const bool performing = processor.isPerforming();
+        if (now == lastPosition && performing == wasPerforming)
+            return;
+        lastPosition = now;
+        wasPerforming = performing;
+        if (now >= 0.0 && processor.isSongPlaying() && press == Press::none)
+        {
+            const auto plan = processor.getSongPlan();
+            if (now < plan->getNumBars())
+                if (const int x = xAt (now, getEdges(), *plan); x < lane.getX() || x > lane.getRight() - 20)
+                    scrollBy (x - lane.getX() - lane.getWidth() / 10);
+        }
+        repaint();
+    }
+
+    ChanticleerProcessor& processor;
+    const Theme& theme;
+    juce::TextButton barsLess, barsMore, tempoLess, tempoMore, tempoOwn, fillKey, copyKey, deleteKey, dryKey;
+    std::array<juce::TextButton, chanticleer::numDrumFamilies> mutes;
+    juce::Rectangle<int> ruler, lane, barsLcd;
+    Press press = Press::none;
+    int source = 0, picked = -1, scroll = 0, pressX = 0, dragX = 0, pressBar = 0;
+    bool dragging = false, wasPerforming = false;
+    double lastPosition = -2.0;
+};
+
+//==============================================================================
 ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
     : AudioProcessorEditor (&p), processor (p)
 {
@@ -930,6 +1505,10 @@ ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
     tempoDown.setRepeatSpeed (400, 80); // hold to keep changing
     tempoUp.setRepeatSpeed (400, 80);
     key (clickButton, "Metronome", [this] { processor.setClickRunning (! processor.isClickRunning()); updateTransport(); });
+
+    // Song mode (S6): the lane in place of the steps, and Play plays the song.
+    key (songButton, "Song", [this] { showSong (! processor.isSongMode()); });
+    songButton.setTitle ("Song mode");
 
     // Full screen for the stage (L1, U3): only the standalone app owns its window.
     if (processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone)
@@ -1063,6 +1642,27 @@ ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
         barButtons[b].setTitle ("Bar " + juce::String (b + 1));
     }
 
+    songLane = std::make_unique<SongLane> (processor, theme);
+    songLane->getPartName = [this] (int part) { return partName (part); };
+    songLane->onChange = [this] { songEdited(); };
+    addChildComponent (*songLane);
+    key (addButton, "Add", [this] { songLane->addBlock(); });
+    addButton.setTitle ("Add the section to the song");
+    key (loopButton, "Loop", [this]
+    {
+        // With no bars picked on the ruler yet, the whole song.
+        int from = processor.getSongLoopFrom(), to = processor.getSongLoopTo();
+        const int bars = processor.getSongPlan()->getNumBars();
+        if (from >= juce::jmin (to, bars))
+        {
+            from = 0;
+            to = bars;
+        }
+        processor.setSongLoop (! processor.isSongLoopOn(), from, to);
+        songEdited();
+    });
+    loopButton.setTitle ("Loop bars of the song");
+
     // Appearance: Light, Dark or System (the default, following Windows).
     const char* looks[] = { "Light", "Dark", "System" };
     for (size_t i = 0; i < appearanceButtons.size(); ++i)
@@ -1089,7 +1689,7 @@ ChanticleerEditor::ChanticleerEditor (ChanticleerProcessor& p)
     updateTransport();
     updateSections();
     updateUndoKeys();
-    updateBars();
+    showSong (processor.isSongMode());
 
     setWantsKeyboardFocus (true);
     setResizable (true, true);
@@ -1146,6 +1746,7 @@ void ChanticleerEditor::themeChanged()
 void ChanticleerEditor::updateTransport()
 {
     const bool on = processor.isPlaying();
+    wasPlaying = on;
     playButton.setButtonText (on ? "Stop" : "Play");
     playButton.setToggleState (on, juce::dontSendNotification);
     clickButton.setToggleState (processor.isClickRunning(), juce::dontSendNotification);
@@ -1171,7 +1772,8 @@ void ChanticleerEditor::updateSections()
     {
         const int s = static_cast<int> (i);
         // On: the section playing. A tapped section blinks until its bar comes.
-        const bool on = playing && now >= 0 ? (s == nowSection || (s == queuedSection && blink)) : s == queuedSection;
+        // A song picks its own sections.
+        const bool on = playing && now >= 0 ? (s == nowSection || (s == queuedSection && blink && ! processor.isSongPlaying())) : s == queuedSection;
         if (sectionButtons[i].getToggleState() != on)
             sectionButtons[i].setToggleState (on, juce::dontSendNotification);
 
@@ -1186,9 +1788,10 @@ void ChanticleerEditor::updateSections()
     for (size_t v = 0; v < variationButtons.size(); ++v)
     {
         // For the section picked: its variation, blinking until its bar comes.
-        const bool isQueued = queued % PatternBank::numVariations == static_cast<int> (v);
+        const bool ofSong = processor.isSongPlaying() && now >= 0;
+        const bool isQueued = (ofSong ? now : queued) % PatternBank::numVariations == static_cast<int> (v);
         const bool isNow = now >= 0 && nowSection == queuedSection && now % PatternBank::numVariations == static_cast<int> (v);
-        const bool on = playing && now >= 0 && now != queued ? (isNow || (isQueued && blink)) : isQueued;
+        const bool on = playing && now >= 0 && now != queued && ! ofSong ? (isNow || (isQueued && blink)) : isQueued;
         if (variationButtons[v].getToggleState() != on)
             variationButtons[v].setToggleState (on, juce::dontSendNotification);
     }
@@ -1247,7 +1850,43 @@ void ChanticleerEditor::undoOrRedo (bool redo)
     updateBars();
     if (patternEditor != nullptr)
         patternEditor->refresh();
+    songLane->refresh();
     repaint (stepsPanel);
+}
+
+void ChanticleerEditor::showSong (bool on)
+{
+    processor.setSongMode (on);
+    songButton.setToggleState (on, juce::dontSendNotification);
+    stepGrid->setVisible (! on);
+    editButton.setVisible (! on);
+    replaceButton.setVisible (! on);
+    songLane->setVisible (on);
+    addButton.setVisible (on);
+    loopButton.setVisible (on);
+    updateBars();
+    songEdited();
+}
+
+void ChanticleerEditor::songEdited()
+{
+    loopButton.setToggleState (processor.isSongLoopOn(), juce::dontSendNotification);
+    addButton.setEnabled (! processor.isPerforming());
+    updateSections();
+    updateUndoKeys();
+    repaint (stepsPanel);
+}
+
+juce::String ChanticleerEditor::songLength() const
+{
+    const auto plan = processor.getSongPlan();
+    const int bars = plan->getNumBars();
+    double seconds = 0.0;
+    for (const auto& b : plan->getBlocks())
+        seconds += b.bars * processor.getStepsPerBar() * 15.0 / (b.tempo > 0.0 ? b.tempo : processor.getTempo());
+    const int whole = juce::roundToInt (seconds);
+    return juce::String (bars) + (bars == 1 ? " bar" : " bars") + juce::String (juce::CharPointer_UTF8 (" \xc2\xb7 "))
+         + juce::String (whole / 60) + ":" + juce::String (whole % 60).paddedLeft ('0', 2);
 }
 
 // The bar keys, only for a pattern longer than one bar.
@@ -1256,7 +1895,7 @@ void ChanticleerEditor::updateBars()
     const int bars = stepGrid->getNumBars();
     for (size_t b = 0; b < barButtons.size(); ++b)
     {
-        barButtons[b].setVisible (bars > 1 && static_cast<int> (b) < bars);
+        barButtons[b].setVisible (! processor.isSongMode() && bars > 1 && static_cast<int> (b) < bars);
         barButtons[b].setToggleState (static_cast<int> (b) == stepGrid->getBar(), juce::dontSendNotification);
     }
 }
@@ -1361,6 +2000,19 @@ void ChanticleerEditor::timerCallback()
     }
     updateSections();
     followRecording();
+    if (processor.isPlaying() != wasPlaying) // a song ends by itself
+        updateTransport();
+    if (processor.collectPerformance())
+    {
+        songLane->songOpened();
+        songEdited();
+    }
+    for (size_t i = 0; i < muteButtons.size(); ++i) // a song moves them too
+        if (const bool muted = processor.isGroupMuted (static_cast<DrumFamily> (i)); muteButtons[i].getToggleState() != muted)
+            muteButtons[i].setToggleState (muted, juce::dontSendNotification);
+    effectsPad->followSong();
+    if (addButton.isEnabled() == processor.isPerforming())
+        addButton.setEnabled (! processor.isPerforming());
     updateUndoKeys();
     updateBars();
 
@@ -1512,7 +2164,8 @@ void ChanticleerEditor::paint (juce::Graphics& g)
     drawPanel (g, theme, mutesPanel, juce::CharPointer_UTF8 ("Mute \xc2\xb7 tempo"));
     // In a small window the bar keys take the place of the title.
     const bool titleFits = ! barButtons[0].isVisible() || barButtons[0].getX() > stepsPanel.getX() + 150;
-    drawPanel (g, theme, stepsPanel, titleFits ? shownPatternName() : juce::String());
+    drawPanel (g, theme, stepsPanel, processor.isSongMode() ? juce::String (juce::CharPointer_UTF8 ("Song \xc2\xb7 ")) + songLength()
+                                     : titleFits ? shownPatternName() : juce::String());
 
     // Swing: a small display between its - and + keys, with its name.
     g.setColour (theme (C::ink_muted));
@@ -1561,7 +2214,7 @@ void ChanticleerEditor::resized()
         markBox = bar.removeFromLeft (28).withSizeKeepingCentre (24, 24);
         bar.removeFromLeft (10);
         wordmarkBox = chipBox = {};
-        if (getWidth() >= 1120) // in a small window only the rooster stays, so every key fits
+        if (getWidth() >= 1200) // in a small window only the rooster stays, so every key fits
         {
             wordmarkBox = bar.removeFromLeft (176);
             chipBox = bar.removeFromLeft (52).withSizeKeepingCentre (52, 22);
@@ -1570,16 +2223,18 @@ void ChanticleerEditor::resized()
 
         if (fullScreenButton.isVisible())
         {
-            fullScreenButton.setBounds (bar.removeFromRight (148));
+            fullScreenButton.setBounds (bar.removeFromRight (116));
             bar.removeFromRight (design::space_2);
         }
-        clickButton.setBounds (bar.removeFromRight (124));
-        bar.removeFromRight (design::space_6);
+        clickButton.setBounds (bar.removeFromRight (108));
+        bar.removeFromRight (design::space_4);
         tempoUp.setBounds (bar.removeFromRight (44));
         bar.removeFromRight (design::space_1);
-        lcdBox = bar.removeFromRight (juce::jlimit (200, 260, bar.getWidth() - 400)).expanded (0, 2);
+        lcdBox = bar.removeFromRight (juce::jlimit (200, 260, bar.getWidth() - 340)).expanded (0, 2);
         bar.removeFromRight (design::space_1);
         tempoDown.setBounds (bar.removeFromRight (44));
+        bar.removeFromRight (design::space_2);
+        songButton.setBounds (bar.removeFromRight (72));
         bar.removeFromRight (design::space_2);
         recordButton.setBounds (bar.removeFromRight (76));
         bar.removeFromRight (design::space_2);
@@ -1689,6 +2344,7 @@ void ChanticleerEditor::resized()
         const bool roomy = titleRow.getWidth() >= 1080;
         const int gap = roomy ? design::space_6 : design::space_3;
         editButton.setBounds (titleRow.removeFromRight (roomy ? 88 : 72));
+        addButton.setBounds (editButton.getBounds());
         titleRow.removeFromRight (gap);
         auto number = [&titleRow] (juce::TextButton& down, juce::Rectangle<int>& lcd, juce::Label& value, juce::TextButton& up)
         {
@@ -1705,6 +2361,7 @@ void ChanticleerEditor::resized()
         number (quantizeDown, quantizeLcdBox, quantizeValue, quantizeUp);
         titleRow.removeFromRight (gap - 8);
         replaceButton.setBounds (titleRow.removeFromRight (84));
+        loopButton.setBounds (replaceButton.getBounds());
         titleRow.removeFromRight (gap);
         redoButton.setBounds (titleRow.removeFromRight (roomy ? 76 : 60));
         titleRow.removeFromRight (design::space_2);
@@ -1716,6 +2373,7 @@ void ChanticleerEditor::resized()
             titleRow.removeFromRight (1);
         }
         stepGrid->setBounds (stepsPanel.reduced (m, 0).withTrimmedTop (keyH + 8).withTrimmedBottom (m - 4));
+        songLane->setBounds (stepGrid->getBounds());
     }
 }
 
@@ -1752,6 +2410,8 @@ void ChanticleerEditor::songChanged()
     patternEditor = nullptr;
     songLine.clear();
     blinkCount = 0;
+    songLane->songOpened();
+    showSong (processor.isSongMode());
     updateTransport();
     updateSections();
     repaint();

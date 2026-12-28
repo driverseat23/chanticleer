@@ -36,6 +36,7 @@ private:
     class HoldKey;
     class SongPicker;
     class PatternEditor;
+    class SongLane;
 
     void timerCallback() override;
     void themeChanged();
@@ -47,6 +48,9 @@ private:
     void undoOrRedo (bool redo);
     void updateUndoKeys();
     void updateBars();
+    void showSong (bool on);       // the song lane or the steps
+    void songEdited();
+    juce::String songLength() const; // "24 bars, 0:48"
     void openPatternEditor();
     void patternEdited();          // after a change made in the pattern editor
     void renameSection();
@@ -71,14 +75,14 @@ private:
 
     // Top bar
     std::array<juce::TextButton, 3> modeButtons;
-    juce::TextButton playButton, recordButton, tempoDown, tempoUp, clickButton, fullScreenButton;
+    juce::TextButton playButton, recordButton, tempoDown, tempoUp, clickButton, songButton, fullScreenButton;
     juce::Label tempoValue;
 
     // Pads, sections, effects, mutes
     std::array<std::unique_ptr<TapPad>, 16> pads;
     juce::Array<int> heldKeys;          // keys down now, so held keys don't repeat
     bool fillShownByHold = false;
-    bool wasDirty = false;
+    bool wasDirty = false, wasPlaying = false;
     bool wasRecording = false;          // for the undo of each pass of a recording
     int lastRecordedStep = -1;
     int seenRestores = 0;
@@ -96,6 +100,8 @@ private:
     juce::TextButton quantizeDown, quantizeUp, replaceButton;
     juce::Label swingValue, quantizeValue;
     std::unique_ptr<StepGrid> stepGrid;
+    std::unique_ptr<SongLane> songLane;
+    juce::TextButton addButton, loopButton; // in the song lane, in place of EDIT and REPLACE
     std::array<juce::TextButton, 4> barButtons; // the bars of a longer pattern
     std::unique_ptr<PatternEditor> patternEditor;
     std::unique_ptr<juce::AlertWindow> nameDialog;
