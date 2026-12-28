@@ -1,0 +1,72 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "a1-dry-box/ride",
+  "name": "Ride",
+  "pad": "ride",
+  "model": "bronze_cymbal",
+  "seed": 1109,
+  "params": {
+    "metal_seed": 72,
+    "modes": 520,
+    "lo_hz": 320.0,
+    "hi_hz": 14500.0,
+    "tilt_hz": [
+      320,
+      500,
+      1000,
+      2200,
+      3600,
+      5500,
+      8000,
+      14500
+    ],
+    "tilt_db": [
+      -9,
+      -4,
+      -5,
+      -3,
+      0,
+      -2,
+      -2,
+      -7
+    ],
+    "fade_db_s": [
+      26,
+      24,
+      22,
+      24,
+      28,
+      40,
+      60,
+      100
+    ],
+    "spread_db": 6.0,
+    "tick_level": 6.0,
+    "splash_level": 1.2,
+    "splash_ms": 14.0,
+    "wash_level": 0.3,
+    "wash_ms": 260.0,
+    "length_ms": 1800
+  },
+  "chain": [
+    {
+      "stage": "close_mics",
+      "crush": 0.1,
+      "low_hz": 95.0,
+      "low_db": 0.0,
+      "attack_db": 0.0,
+      "booth_mix": 0.0,
+      "drive": 1.2,
+      "lp_hz": 10500.0,
+      "damp_ms": 900.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.25,
+      "decay_pct": 4.0
+    }
+  }
+}

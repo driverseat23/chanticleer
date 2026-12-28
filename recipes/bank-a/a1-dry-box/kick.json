@@ -1,0 +1,63 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "a1-dry-box/kick",
+  "name": "Kick",
+  "pad": "kick",
+  "model": "drum_head",
+  "seed": 1101,
+  "params": {
+    "head_seed": 1101,
+    "f0_hz": 47.0,
+    "glide": 0.75,
+    "glide_ms": 17.0,
+    "fade_db_s": 64.0,
+    "ratios": [
+      1.0,
+      1.68,
+      2.45,
+      3.3
+    ],
+    "gains_db": [
+      0,
+      -2,
+      -11,
+      -18
+    ],
+    "overtone_fade": 1.8,
+    "skin_modes": 200,
+    "skin_db": -23.0,
+    "skin_top_hz": 3400.0,
+    "skin_fade_db_s": [
+      220,
+      520
+    ],
+    "stick_level": 0.5,
+    "stick_ms": 3.0,
+    "stick_hz": [
+      900.0,
+      4500.0
+    ],
+    "length_ms": 700
+  },
+  "chain": [
+    {
+      "stage": "close_mics",
+      "crush": 0.5,
+      "low_hz": 52.0,
+      "low_db": 4.5,
+      "attack_db": 0.0,
+      "booth_mix": 0.0,
+      "drive": 1.8,
+      "lp_hz": 7500.0,
+      "damp_ms": 270.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.25,
+      "decay_pct": 4.0
+    }
+  }
+}

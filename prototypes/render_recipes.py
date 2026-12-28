@@ -25,6 +25,7 @@ import kit_c1_broken_toy as c1  # noqa: E402
 import kit_c2_soft_bounce as c2  # noqa: E402
 import kit_c3_crooked_swing as c3  # noqa: E402
 import kit_c4_moon_haze as c4  # noqa: E402
+import darkwave_parts as dark  # noqa: E402
 import triphop_parts as trip  # noqa: E402
 
 SR = a3v1.SR
@@ -100,6 +101,7 @@ PROTOTYPE_STAGES = {
     "old_record": c3.record_stage, "haze": c4.haze_stage,
     "gated_hall": a3n.hall_stage,
     "dusty_sampler": trip.dusty_stage, "blown_amp": trip.amp_stage, "dub_desk": trip.dub_stage,
+    "close_mics": dark.close_stage,
 }
 
 

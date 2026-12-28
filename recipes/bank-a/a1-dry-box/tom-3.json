@@ -1,0 +1,61 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "a1-dry-box/tom-3",
+  "name": "Low tom",
+  "pad": "tom-3",
+  "model": "drum_head",
+  "seed": 1105,
+  "params": {
+    "head_seed": 1105,
+    "f0_hz": 79.0,
+    "glide": 0.2,
+    "glide_ms": 34.0,
+    "fade_db_s": 56.0,
+    "ratios": [
+      1.0,
+      1.5,
+      1.98
+    ],
+    "gains_db": [
+      0,
+      -10,
+      -15
+    ],
+    "overtone_fade": 2.5,
+    "skin_modes": 220,
+    "skin_db": -21.0,
+    "skin_top_hz": 3400.0,
+    "skin_fade_db_s": [
+      190,
+      480
+    ],
+    "stick_level": 0.42,
+    "stick_ms": 3.2,
+    "stick_hz": [
+      500.0,
+      4200.0
+    ],
+    "length_ms": 1000
+  },
+  "chain": [
+    {
+      "stage": "close_mics",
+      "crush": 0.35,
+      "low_hz": 82.95,
+      "low_db": 4.0,
+      "attack_db": 0.0,
+      "booth_mix": 0.0,
+      "drive": 1.3,
+      "lp_hz": 7500.0,
+      "damp_ms": 370.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.25,
+      "decay_pct": 4.0
+    }
+  }
+}
