@@ -1,0 +1,66 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "a2-big-room/hat-open",
+  "name": "Open hat",
+  "pad": "hat-open",
+  "model": "bronze_cymbal",
+  "seed": 1208,
+  "params": {
+    "metal_seed": 74,
+    "lo_hz": 380.0,
+    "hi_hz": 14500.0,
+    "tilt_hz": [
+      380,
+      1000,
+      2600,
+      5000,
+      9000,
+      14500
+    ],
+    "spread_db": 4.5,
+    "modes": 460,
+    "tilt_db": [
+      -18,
+      -14,
+      -7,
+      -2,
+      0,
+      -4
+    ],
+    "fade_db_s": [
+      26,
+      29,
+      33,
+      38,
+      48,
+      78
+    ],
+    "tick_level": 1.0,
+    "splash_level": 0.5,
+    "splash_ms": 20.0,
+    "wash_level": 0.5,
+    "wash_ms": 220.0,
+    "length_ms": 1900
+  },
+  "chain": [
+    {
+      "stage": "live_room",
+      "crush": 0.15,
+      "room_mix": 0.12,
+      "room_s": 1.0,
+      "squash": 0.75,
+      "flange_mix": 0.55,
+      "flange_hz": 0.23,
+      "drive": 1.4,
+      "lp_hz": 12500.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.25,
+      "decay_pct": 5.0
+    }
+  }
+}

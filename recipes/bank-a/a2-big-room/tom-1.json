@@ -1,0 +1,63 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "a2-big-room/tom-1",
+  "name": "High tom",
+  "pad": "tom-1",
+  "model": "drum_head",
+  "seed": 1203,
+  "params": {
+    "head_seed": 1203,
+    "f0_hz": 131.0,
+    "glide": 0.32,
+    "glide_ms": 55.0,
+    "fade_db_s": 40.0,
+    "ratios": [
+      1.0,
+      1.5,
+      2.02,
+      2.58
+    ],
+    "gains_db": [
+      0,
+      -7,
+      -11,
+      -15
+    ],
+    "overtone_fade": 2.2,
+    "skin_modes": 90,
+    "skin_db": -14.0,
+    "skin_top_hz": 4800.0,
+    "skin_fade_db_s": [
+      80,
+      240
+    ],
+    "stick_level": 0.5,
+    "stick_ms": 2.4,
+    "stick_hz": [
+      1000.0,
+      8000.0
+    ],
+    "length_ms": 2300
+  },
+  "chain": [
+    {
+      "stage": "live_room",
+      "crush": 0.45,
+      "room_mix": 0.4,
+      "room_s": 1.3,
+      "squash": 0.75,
+      "flange_mix": 0.0,
+      "flange_hz": 0.23,
+      "drive": 2.2,
+      "lp_hz": 9500.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.25,
+      "decay_pct": 5.0
+    }
+  }
+}

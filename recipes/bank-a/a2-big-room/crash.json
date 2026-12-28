@@ -1,0 +1,76 @@
+{
+  "format": "chanticleer-recipe",
+  "version": 1,
+  "id": "a2-big-room/crash",
+  "name": "Crash",
+  "pad": "crash",
+  "model": "bronze_crash",
+  "seed": 1210,
+  "params": {
+    "metal_seed": 76,
+    "modes": 760,
+    "lo_hz": 260.0,
+    "hi_hz": 14500.0,
+    "tilt_hz": [
+      260,
+      700,
+      1600,
+      3500,
+      6500,
+      10000,
+      14500
+    ],
+    "tilt_db": [
+      -10,
+      -6,
+      -5,
+      0,
+      0,
+      -3,
+      -9
+    ],
+    "fade_db_s": [
+      19,
+      19,
+      18,
+      23,
+      30,
+      42,
+      72
+    ],
+    "bloom_ms": [
+      2,
+      4,
+      12,
+      26,
+      32,
+      36,
+      40
+    ],
+    "spread_db": 5.0,
+    "strike_level": 0.6,
+    "wash_level": 0.35,
+    "wash_ms": 420.0,
+    "length_ms": 4000
+  },
+  "chain": [
+    {
+      "stage": "live_room",
+      "crush": 0.15,
+      "room_mix": 0.18,
+      "room_s": 1.6,
+      "squash": 0.75,
+      "flange_mix": 0.6,
+      "flange_hz": 0.17,
+      "drive": 1.5,
+      "lp_hz": 12000.0
+    }
+  ],
+  "variations": {
+    "round_robins": 4,
+    "drift": {
+      "tune_pct": 0.25,
+      "decay_pct": 5.0
+    }
+  }
+}

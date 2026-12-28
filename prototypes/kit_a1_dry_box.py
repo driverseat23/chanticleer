@@ -17,7 +17,7 @@ from darkwave_parts import Kit, close_stage  # noqa: E402
 
 
 def close(**changes):
-    return {"crush": 0.35, "low_db": 2.5, "attack_db": 0.0, "booth_mix": 0.0, "drive": 1.3, "lp_hz": 7500.0,
+    return {"crush": 0.35, "low_hz": 95.0, "low_db": 2.5, "attack_db": 0.0, "booth_mix": 0.0, "drive": 1.3, "lp_hz": 7500.0,
             "damp_ms": 260.0, **changes}
 
 
@@ -25,10 +25,10 @@ def soft_tom(seed, f0, damp):
     """A pitched tom with a cloth taped to the skin: the note stays, the overtones
     that would ring like tin are gone within a few hundredths of a second."""
     return {"model": "drum_head", "seed": seed, "head_seed": seed, "f0_hz": f0, "glide": 0.20, "glide_ms": 34.0,
-            "fade_db_s": 72.0, "ratios": [1.0, 1.5, 1.98], "gains_db": [0, -10, -15], "overtone_fade": 2.5,
+            "fade_db_s": 56.0, "ratios": [1.0, 1.5, 1.98], "gains_db": [0, -10, -15], "overtone_fade": 2.5,
             "skin_modes": 220, "skin_db": -21.0, "skin_top_hz": 3400.0, "skin_fade_db_s": [190, 480],
             "stick_level": 0.42, "stick_ms": 3.2, "stick_hz": [500.0, 4200.0], "length_ms": 1000, "level_db": -4.0,
-            "stage": close(damp_ms=damp)}
+            "stage": close(low_hz=1.05 * f0, low_db=4.0, damp_ms=damp)}
 
 
 HAT = {"model": "bronze_cymbal", "metal_seed": 71, "lo_hz": 450.0, "hi_hz": 15500.0,
@@ -36,21 +36,21 @@ HAT = {"model": "bronze_cymbal", "metal_seed": 71, "lo_hz": 450.0, "hi_hz": 1550
 
 RECIPE = {
     "sounds": {
-        "kick": {"model": "drum_head", "seed": 1101, "head_seed": 1101, "f0_hz": 61.0, "glide": 0.75, "glide_ms": 17.0,
-                 "fade_db_s": 88.0, "ratios": [1.0, 1.68, 2.45, 3.3], "gains_db": [0, -6, -14, -20], "overtone_fade": 2.4,
+        "kick": {"model": "drum_head", "seed": 1101, "head_seed": 1101, "f0_hz": 47.0, "glide": 0.75, "glide_ms": 17.0,
+                 "fade_db_s": 64.0, "ratios": [1.0, 1.68, 2.45, 3.3], "gains_db": [0, -2, -11, -18], "overtone_fade": 1.8,
                  "skin_modes": 200, "skin_db": -23.0, "skin_top_hz": 3400.0, "skin_fade_db_s": [220, 520],
                  "stick_level": 0.5, "stick_ms": 3.0, "stick_hz": [900.0, 4500.0], "length_ms": 700, "level_db": -1.5,
-                 "stage": close(crush=0.5, low_db=3.0, drive=1.8, damp_ms=210.0)},
+                 "stage": close(crush=0.5, low_hz=52.0, low_db=4.5, drive=1.8, damp_ms=270.0)},
         "snare": {"model": "wired_snare", "seed": 1102, "head_seed": 1102, "f0_hz": 182.0, "glide": 0.12, "glide_ms": 14.0,
                   "fade_db_s": 150.0, "ratios": [1.0, 1.8, 2.32, 2.98], "gains_db": [0, -10, -16, -20], "overtone_fade": 2.6,
                   "skin_modes": 160, "skin_db": -23.0, "skin_top_hz": 3500.0, "skin_fade_db_s": [420, 900],
                   "stick_level": 0.55, "stick_ms": 2.6, "stick_hz": [700.0, 5500.0], "wire_level": 0.75,
                   "wire_hold_ms": 34.0, "wire_ms": 36.0, "wire_hz": [900.0, 7500.0], "length_ms": 600, "level_db": -3.0,
                   "stage": close(crush=0.5, drive=1.6, lp_hz=8500.0, damp_ms=170.0)},
-        "tom-1": soft_tom(1103, 172.0, 250.0),
-        "tom-2": soft_tom(1104, 138.0, 280.0),
-        "tom-3": soft_tom(1105, 110.0, 310.0),
-        "tom-floor": soft_tom(1106, 82.0, 350.0),
+        "tom-1": soft_tom(1103, 128.0, 300.0),
+        "tom-2": soft_tom(1104, 101.0, 330.0),
+        "tom-3": soft_tom(1105, 79.0, 370.0),
+        "tom-floor": soft_tom(1106, 60.0, 420.0),
         "hat-closed": {**HAT, "seed": 1107, "modes": 520, "tilt_db": [-22, -19, -11, -4, 0, -3],
                        "fade_db_s": [170, 190, 210, 240, 270, 330], "tick_level": 1.2, "splash_level": 0.8,
                        "splash_ms": 8.0, "wash_level": 0.8, "wash_ms": 24.0, "length_ms": 350, "level_db": -13.0,
